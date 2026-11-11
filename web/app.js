@@ -339,25 +339,66 @@ function render() {
   renderPlayer();
 }
 
-// Link's position when the game last saved (PlayerStatus.SavePos), on the layer he's on.
+// Link's position: live from the running game when TotK Recomp's opt-in live position file is there
+// (/api/live, see pollLive), else where the game last saved (PlayerStatus.SavePos). Shown on the layer he's on.
 const playerLayer = L.layerGroup().addTo(map);
-let playerMarker = null;
+let playerMarker = null, playerMarkerKey = '';
+const playerPos = () => state.live || (state.progress && state.progress.player) || null;
+function playerPopup(p) {
+  const when = !state.live && state.progress && state.progress.mtime ? new Date(state.progress.mtime * 1000).toLocaleString(LOCALE) : '';
+  return `<div class="pop"><h3>${esc(t('link'))}</h3><div class="row">${esc(t(state.live ? 'player.whereLive' : 'player.where'))} · ${esc(layerName(layerOf(p.y)))}</div>
+    ${when ? `<div class="row">${esc(t('player.saved', { when }))}</div>` : ''}<div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div></div>`;
+}
 function renderPlayer() {
+  const p = playerPos();
+  $('#find-link').hidden = !p;
+  const key = p && layerOf(p.y) === state.layer ? (state.live ? 'live' : 'saved') : '';
+  if (key && key === playerMarkerKey && playerMarker) {   // same marker: just move it (live updates, 4 a second)
+    playerMarker.setLatLng(toLatLng(p));
+    playerMarker.setPopupContent(playerPopup(p));
+    return;
+  }
   playerLayer.clearLayers();
   playerMarker = null;
-  const p = state.progress && state.progress.player;
-  $('#find-link').hidden = !p;
-  if (!p || layerOf(p.y) !== state.layer) return;
+  playerMarkerKey = key;
+  if (!key) return;
   const s = 30;
   playerMarker = L.marker(toLatLng(p), {
-    icon: L.divIcon({ className: 'mk player', html: `<img src="${iconSrc('player')}" alt="">`,
+    icon: L.divIcon({ className: 'mk player' + (state.live ? ' live' : ''), html: `<img src="${iconSrc('player')}" alt="">`,
       iconSize: [s, s], iconAnchor: [s / 2, s / 2], popupAnchor: [0, -s / 2] }),
     zIndexOffset: 10000, keyboard: false,
   });
-  const when = state.progress.mtime ? new Date(state.progress.mtime * 1000).toLocaleString(LOCALE) : '';
-  playerMarker.bindPopup(`<div class="pop"><h3>${esc(t('link'))}</h3><div class="row">${esc(t('player.where'))} · ${esc(layerName(layerOf(p.y)))}</div>
-    ${when ? `<div class="row">${esc(t('player.saved', { when }))}</div>` : ''}<div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div></div>`);
+  playerMarker.bindPopup(playerPopup(p));
   playerLayer.addLayer(playerMarker);
+}
+
+// Live position. TotK Recomp (with its "Live position for map apps" setting on) keeps live/position.json next to
+// totk.exe; the server reads it for /api/live. Fast polls while it answers, slow ones while it doesn't (game closed,
+// setting off, or a recomp without the feature), and none while switched off here.
+const LIVE_MS = 250, LIVE_IDLE_MS = 2000;
+state.liveOn = store.get('live', true);
+state.live = null;
+state.liveReason = 'missing';
+let liveTimer = null;
+function setLive(p, reason) {
+  const was = state.live;
+  state.live = p;
+  state.liveReason = p ? 'live' : reason || 'missing';
+  if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z))) renderPlayer();
+  renderLiveStatus();
+}
+async function pollLive() {
+  clearTimeout(liveTimer);
+  if (!state.liveOn) { setLive(null, 'off'); return; }
+  try {
+    const r = await getJSON('/api/live');
+    setLive(r.live ? { x: r.x, y: r.y, z: r.z } : null, r.reason);
+  } catch { setLive(null, 'missing'); }
+  if (state.liveOn) liveTimer = setTimeout(pollLive, state.live ? LIVE_MS : LIVE_IDLE_MS);
+}
+function renderLiveStatus() {
+  const el = $('#live-msg');
+  if (el) el.textContent = t('live.status.' + state.liveReason);
 }
 
 function renderLegend() {
@@ -637,7 +678,7 @@ function setLayer(l) {
 
 document.querySelectorAll('#layers button[data-layer]').forEach(b => b.onclick = () => setLayer(b.dataset.layer));
 $('#find-link').onclick = () => {
-  const p = state.progress && state.progress.player;
+  const p = playerPos();
   if (!p) return;
   if (layerOf(p.y) !== state.layer) setLayer(layerOf(p.y));
   map.flyTo(toLatLng(p), Math.max(map.getZoom(), 1.5), { duration: 0.8 });
@@ -743,6 +784,15 @@ $('#update-on').onchange = async e => {
 };
 if (!REMOTE) { setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 30 * 60 * 1000); }
 
+// ---------- Live position switch (Settings)
+$('#live-on').checked = state.liveOn;
+$('#live-on').onchange = e => {
+  state.liveOn = e.target.checked;
+  store.set('live', state.liveOn);
+  pollLive();
+};
+renderLiveStatus();
+
 // ---------- Open on your phone
 function renderLan(st) {
   // Settings section and the floating phone button's popup show the same thing
@@ -800,6 +850,7 @@ async function openSetup(firstRun) {
     setup.candidates = st.candidates || [];
     setup.current = st.ready && st.install ? st.install.path : null;
     $('#lan-step').hidden = firstRun;
+    $('#live-step').hidden = firstRun;
     if (!firstRun) getJSON('/api/lan').then(renderLan).catch(() => {});
     checkUpdate();
     renderLang(st.lang);
@@ -912,4 +963,5 @@ $('#quit').onclick = async () => {
     setStatus(t('status.error', { error: tMsg(e.message) }), 'err');
   }
   setTimeout(poll, POLL_MS);
+  pollLive();
 })();

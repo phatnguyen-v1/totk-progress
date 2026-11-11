@@ -285,6 +285,47 @@ def save_config(cfg):
 
 # ---------------------------------------------------------------- state
 
+LIVE_FILE = Path('live') / 'position.json'
+LIVE_STALE_S = 3.0   # TotK Recomp rewrites the file at least once a second while it runs
+
+
+def read_live_position(install_dir, now=None):
+    """Link's position right now, from live/position.json that TotK Recomp writes next to totk.exe while its
+    opt-in "Live position for map apps" setting is on (totk.ini `live_position = 1`, or the Menu tab of its F1
+    settings menu). The game writes the file; this app only reads it, like the saves.
+
+    {'live': True, 'x', 'y', 'z', 't', 'seq'} while the game runs with a save loaded; otherwise {'live': False,
+    'reason': ...}: 'missing' (setting off or a game without it), 'stale' (the game is no longer running: the file
+    wasn't rewritten for LIVE_STALE_S), 'not_in_world' (title screen or loading) or 'unreadable'. Raises OSError only
+    for a file the game is replacing at that moment (the caller keeps the last answer)."""
+    f = Path(install_dir) / LIVE_FILE
+    try:
+        raw = f.read_bytes()
+    except FileNotFoundError:
+        return {'live': False, 'reason': 'missing'}
+    if len(raw) > 4096:
+        return {'live': False, 'reason': 'unreadable'}
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return {'live': False, 'reason': 'unreadable'}
+    if not isinstance(d, dict) or d.get('source') != 'totk-pc-recomp' or d.get('v') != 1:
+        return {'live': False, 'reason': 'unreadable'}
+    now = time.time() if now is None else now
+    t = d.get('t')
+    if not isinstance(t, (int, float)) or abs(now - t / 1000) > LIVE_STALE_S:
+        return {'live': False, 'reason': 'stale'}
+    if not d.get('in_world'):
+        return {'live': False, 'reason': 'not_in_world'}
+    try:
+        x, y, z = (float(d[k]) for k in ('x', 'y', 'z'))
+    except (KeyError, TypeError, ValueError):
+        return {'live': False, 'reason': 'unreadable'}
+    if not all(abs(v) < 100000 for v in (x, y, z)):   # also rejects nan and inf
+        return {'live': False, 'reason': 'unreadable'}
+    return {'live': True, 'x': x, 'y': y, 'z': z, 't': t, 'seq': d.get('seq')}
+
+
 class State:
     def __init__(self, save_override=None):
         self.lock = threading.Lock()
@@ -384,7 +425,7 @@ class State:
         except Exception:
             traceback.print_exc()
 
-    UI_PREFS = {'off', 'known', 'mode', 'layer', 'tab', 'slot', 'qmode', 'qtargets', 'qstarts', 'qopen', 'mystery', 'updateSkip'}
+    UI_PREFS = {'off', 'known', 'mode', 'layer', 'tab', 'slot', 'qmode', 'qtargets', 'qstarts', 'qopen', 'mystery', 'updateSkip', 'live'}
 
     def set_prefs(self, values):
         """View settings of the page (legend, filters, layer, tab, ...), kept in config.json so they survive
@@ -482,6 +523,22 @@ class State:
             except (savefile.SaveError, OSError, struct.error) as e:
                 entry['error'] = str(e)
             out.append(entry)
+        return out
+
+    def live_position(self):
+        """read_live_position for the game folder; while the game swaps in a new file (a moment's sharing
+        violation on Windows) the answer of the last second stands."""
+        install = (self.install or {}).get('path')
+        if not install:
+            return {'live': False, 'reason': 'missing'}
+        last = getattr(self, '_live_last', None)
+        try:
+            out = read_live_position(install)
+        except OSError:
+            if last and time.monotonic() - last[0] < 1.0:
+                return last[1]
+            return {'live': False, 'reason': 'unreadable'}
+        self._live_last = (time.monotonic(), out)
         return out
 
     def latest_slot(self):
@@ -721,6 +778,8 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json(state.setup_status(with_candidates=q.get('scan', ['0'])[0] == '1'))
                 elif p in ('/api/slots', '/api/progress') and not state.ready():
                     self.send_json({'error': 'setup required', 'setup': True}, 409)
+                elif p == '/api/live':   # Link's position right now (TotK Recomp's opt-in live file)
+                    self.send_json(state.live_position())
                 elif p == '/api/slots':
                     self.send_json({'save_dir': None if remote else str(state.save_dir), 'latest': state.latest_slot(),
                                     'slots': state.slots(),
@@ -751,7 +810,8 @@ def make_handler(state, server_ref, remote=False):
         def remote_get_allowed(self, p):
             """Phones and other devices on the network only read: the page, the map data and the progress."""
             if p.startswith('/api/'):
-                return p in ('/api/ping', '/api/setup', '/api/slots', '/api/progress', '/api/prefs', '/api/i18n')
+                return p in ('/api/ping', '/api/setup', '/api/slots', '/api/progress', '/api/prefs', '/api/i18n',
+                          '/api/live')
             return True
 
         def do_POST(self):
