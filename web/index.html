@@ -138,10 +138,9 @@
     <div class="setup-step" id="live-step">
       <h3 data-i18n="live.title">Live position</h3>
       <label class="switch"><input type="checkbox" id="live-on"> <span data-i18n="live.switch">Follow Link live while you play</span></label>
-      <p class="muted small" data-i18n-html="live.hint">Needs a TotK Recomp build with <b>Live position for map apps</b>
-        turned on (F1 settings menu, Menu tab, or <code>live_position = 1</code> in <code>totk.ini</code>). The game then
-        writes Link's position to <code>live\position.json</code> in its folder and this app reads it, four times a
-        second. Read-only, and nothing leaves this PC. Without it, the map shows where you were at the last save.</p>
+      <label class="live-port" id="live-port-row"><span data-i18n="live.port">Port</span>
+        <input type="number" id="live-port" min="1" max="65535" step="1" inputmode="numeric" value="7777"></label>
+      <p class="muted small" data-i18n-html="live.hint">Start TotK Recomp with its control port on: add <code>control = 7777</code> to <code>totk.ini</code> (section <code>[companion apps]</code>), or start <code>totk.exe</code> with <code>TOTK_CONTROL=7777</code> set. This app then asks the game where Link is, four times a second, on that port. Read-only and only on this PC: the port only answers this computer and can't change anything in the game. Without it, the map shows where you were at the last save.</p>
       <div id="live-msg" class="muted small"></div>
     </div>
 

@@ -10,7 +10,9 @@ import argparse
 import json
 import mimetypes
 import os
+import re
 import shutil
+import socket
 import string
 import struct
 import subprocess
@@ -283,52 +285,150 @@ def save_config(cfg):
     CONFIG.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
 
 
-# ---------------------------------------------------------------- state
+# ---------------------------------------------------------------- live position
 
-LIVE_FILE = Path('live') / 'position.json'
-LIVE_STALE_S = 3.0   # TotK Recomp rewrites the file at least once a second while it runs
+LIVE_PORT = 7777        # TotK Recomp's control port when it is started with TOTK_CONTROL=7777 (or control = 7777)
+LIVE_POLL_S = 0.25      # four times a second while the game answers
+LIVE_STALE_S = 2.0      # no good answer for this long: not live any more
+LIVE_IDLE_S = 6.0       # stop asking the game when no page has asked /api/live for this long
+LIVE_TIMEOUT_S = 1.5    # connect and reply timeout; a reply normally comes within one frame
+_YAW = re.compile(r'(?:^|\s)yaw=(-?\d+(?:\.\d+)?)(?:\s|$)')
 
 
-def read_live_position(install_dir, now=None):
-    """Link's position right now, from live/position.json that TotK Recomp writes next to totk.exe while its
-    opt-in "Live position for map apps" setting is on (totk.ini `live_position = 1`, or the Menu tab of its F1
-    settings menu). The game writes the file; this app only reads it, like the saves.
-
-    {'live': True, 'x', 'y', 'z', 't', 'seq'[, 'heading']} while the game runs with a save loaded; otherwise {'live': False,
-    'reason': ...}: 'missing' (setting off or a game without it), 'stale' (the game is no longer running: the file
-    wasn't rewritten for LIVE_STALE_S), 'not_in_world' (title screen or loading) or 'unreadable'. Raises OSError only
-    for a file the game is replacing at that moment (the caller keeps the last answer)."""
-    f = Path(install_dir) / LIVE_FILE
+def parse_pos_reply(line):
+    """One reply line of TotK Recomp's `pos` command -> /api/live fields.
+    {"ok":true,"data":{"x","y","z","yaw","heading","place":"totk:1 x=.. y=.. z=.. yaw=.."}} gives
+    {'live': True, 'in_world': True, 'x', 'y', 'z'[, 'yaw', 'heading']}; {"ok":false,"error":"No save loaded"}
+    (title screen, loading) gives {'live': False, 'in_world': False, 'reason': 'not_in_world', 'error': ...}.
+    yaw is the way Link faces (0 along +z, 90 along +x, as Savage Wind's `pos`); heading is the same as degrees
+    clockwise from map north (-z), from the reply or worked out from yaw (also from a `place` line's yaw=). A
+    position without a "totk:" place line is 'unreadable': Savage Wind (BotW) answers the same protocol on the same
+    default port, and its Link must not show on this map."""
     try:
-        raw = f.read_bytes()
-    except FileNotFoundError:
-        return {'live': False, 'reason': 'missing'}
-    if len(raw) > 4096:
-        return {'live': False, 'reason': 'unreadable'}
-    try:
-        d = json.loads(raw)
+        d = json.loads(line)
     except ValueError:
-        return {'live': False, 'reason': 'unreadable'}
-    if not isinstance(d, dict) or d.get('source') != 'totk-pc-recomp' or d.get('v') != 1:
-        return {'live': False, 'reason': 'unreadable'}
-    now = time.time() if now is None else now
-    t = d.get('t')
-    if not isinstance(t, (int, float)) or abs(now - t / 1000) > LIVE_STALE_S:
-        return {'live': False, 'reason': 'stale'}
-    if not d.get('in_world'):
-        return {'live': False, 'reason': 'not_in_world'}
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    if not isinstance(d, dict):
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    if not d.get('ok'):
+        err = str(d.get('error') or '')[:200]
+        return {'live': False, 'in_world': False,   # (Savage Wind's says "No world loaded")
+                'reason': 'not_in_world' if err == 'No save loaded' else 'unreadable', 'error': err}
+    data = d.get('data')
+    if not isinstance(data, dict) or not str(data.get('place') or '').startswith('totk:'):
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
     try:
-        x, y, z = (float(d[k]) for k in ('x', 'y', 'z'))
+        x, y, z = (float(data[k]) for k in ('x', 'y', 'z'))
     except (KeyError, TypeError, ValueError):
-        return {'live': False, 'reason': 'unreadable'}
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
     if not all(abs(v) < 100000 for v in (x, y, z)):   # also rejects nan and inf
-        return {'live': False, 'reason': 'unreadable'}
-    out = {'live': True, 'x': x, 'y': y, 'z': z, 't': t, 'seq': d.get('seq')}
-    h = d.get('heading')   # the way Link faces: degrees clockwise from north (-z), left out when unknown
-    if isinstance(h, (int, float)) and not isinstance(h, bool) and abs(h) <= 720:
-        out['heading'] = float(h) % 360
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    out = {'live': True, 'in_world': True, 'x': x, 'y': y, 'z': z}
+    yaw = data.get('yaw')
+    if not isinstance(yaw, (int, float)) or isinstance(yaw, bool):
+        m = _YAW.search(str(data.get('place') or ''))
+        yaw = float(m.group(1)) if m else None
+    if yaw is not None and abs(yaw) <= 720:
+        out['yaw'] = float(yaw)
+        out['heading'] = (180.0 - yaw) % 360
     return out
 
+
+class LiveGame:
+    """Link's position right now, from a running TotK Recomp's local control socket (127.0.0.1, only when the game
+    was started with TOTK_CONTROL=<port> or has `control = <port>` in totk.ini). Text in, one JSON line out. This
+    only ever sends `pos`, which only reads. A thread asks four times a second while a page wants the live position
+    (it polls /api/live) and nothing at all otherwise; while the game isn't there it tries again after 1, 2, 4 ...
+    up to 10 seconds. A connection that stops answering is closed and opened anew. The same shape as the BotW
+    Progress Map's poller for Savage Wind."""
+    REQUEST = b'pos\n'   # the one command sent, ever
+
+    def __init__(self, port):
+        self.port = port
+        self.lock = threading.Lock()
+        self.wanted = 0.0          # monotonic time of the last /api/live
+        self.result = {'live': False, 'in_world': False, 'reason': 'missing'}
+        self.good_at = None        # monotonic time of the last position
+        self.seq = 0
+        self.thread = None
+        self.stop = False          # set when the port changes: the old thread ends, status() starts a new one
+
+    def status(self):
+        """The /api/live answer; starts the poller when it isn't running."""
+        with self.lock:
+            self.wanted = time.monotonic()
+            if not (self.thread and self.thread.is_alive()):
+                self.thread = threading.Thread(target=self._run, name='live-pos', daemon=True)
+                self.thread.start()
+            out = dict(self.result)
+            if out.get('live'):
+                age = time.monotonic() - self.good_at
+                if age > LIVE_STALE_S:
+                    out = {'live': False, 'in_world': False, 'reason': 'stale'}
+                else:
+                    out['age_ms'] = round(age * 1000)
+            out['port'] = self.port
+            return out
+
+    def _set(self, r):
+        with self.lock:
+            if r.get('live'):
+                self.seq += 1
+                r['seq'] = self.seq
+                r['t'] = round(time.time() * 1000)
+                self.good_at = time.monotonic()
+            elif r.get('reason') in ('missing', 'unreadable') and self.result.get('live') \
+                    and time.monotonic() - self.good_at < LIVE_STALE_S:
+                return   # one bad poll: the last position stands until it is stale
+            self.result = r
+
+    def _run(self):
+        sock, buf, backoff = None, b'', 1.0
+        try:
+            while True:
+                with self.lock:
+                    if self.stop or time.monotonic() - self.wanted > LIVE_IDLE_S:
+                        if not self.stop:
+                            self.thread = None   # (status() starts a new one)
+                            self.result = {'live': False, 'in_world': False, 'reason': 'missing'}
+                        return
+                started = time.monotonic()
+                try:
+                    if sock is None:
+                        sock = socket.create_connection(('127.0.0.1', self.port), timeout=LIVE_TIMEOUT_S)
+                        buf = b''
+                    sock.sendall(self.REQUEST)
+                    deadline = time.monotonic() + LIVE_TIMEOUT_S
+                    while b'\n' not in buf:
+                        left = deadline - time.monotonic()
+                        if left <= 0 or len(buf) > 65536:
+                            raise TimeoutError('no reply')
+                        sock.settimeout(left)
+                        chunk = sock.recv(4096)
+                        if not chunk:
+                            raise ConnectionError('closed')
+                        buf += chunk
+                    line, buf = buf.split(b'\n', 1)
+                    self._set(parse_pos_reply(line.decode('utf-8', 'replace')))
+                    backoff = 1.0
+                    wait = LIVE_POLL_S - (time.monotonic() - started)
+                except OSError:   # refused (game not running or no TOTK_CONTROL), timed out, closed
+                    if sock is not None:
+                        sock.close()
+                        sock = None
+                    self._set({'live': False, 'in_world': False, 'reason': 'missing'})
+                    wait, backoff = backoff, min(backoff * 2, 10.0)
+                time.sleep(max(wait, 0.02))
+        finally:
+            if sock is not None:
+                sock.close()
+
+
+def valid_port(port):
+    return isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536
+
+
+# ---------------------------------------------------------------- state
 
 class State:
     def __init__(self, save_override=None):
@@ -340,6 +440,8 @@ class State:
         self.map_data = self.quests = self.logic = None
         self.cache = {}
         self.job = {'running': False, 'progress': 0.0, 'message': '', 'error': None, 'done': False}
+        port = self.cfg.get('control_port', LIVE_PORT)
+        self.live = LiveGame(port if valid_port(port) else LIVE_PORT)
         self.reload()
 
     def reload(self):
@@ -530,20 +632,19 @@ class State:
         return out
 
     def live_position(self):
-        """read_live_position for the game folder; while the game swaps in a new file (a moment's sharing
-        violation on Windows) the answer of the last second stands."""
-        install = (self.install or {}).get('path')
-        if not install:
-            return {'live': False, 'reason': 'missing'}
-        last = getattr(self, '_live_last', None)
-        try:
-            out = read_live_position(install)
-        except OSError:
-            if last and time.monotonic() - last[0] < 1.0:
-                return last[1]
-            return {'live': False, 'reason': 'unreadable'}
-        self._live_last = (time.monotonic(), out)
-        return out
+        return self.live.status()
+
+    def set_control_port(self, port):
+        """The port TotK Recomp's control socket listens on (totk.ini `control`, or TOTK_CONTROL)."""
+        if not valid_port(port):
+            raise ValueError('the port must be a number from 1 to 65535')
+        with self.lock:
+            self.cfg['control_port'] = port
+            save_config(self.cfg)
+        old, self.live = self.live, LiveGame(port)
+        with old.lock:
+            old.stop = True
+        return self.live.status()
 
     def latest_slot(self):
         ok = [s for s in self.slots() if 'error' not in s]
@@ -782,7 +883,7 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json(state.setup_status(with_candidates=q.get('scan', ['0'])[0] == '1'))
                 elif p in ('/api/slots', '/api/progress') and not state.ready():
                     self.send_json({'error': 'setup required', 'setup': True}, 409)
-                elif p == '/api/live':   # Link's position right now (TotK Recomp's opt-in live file)
+                elif p == '/api/live':   # Link's position right now (TotK Recomp's control port, `pos` only)
                     self.send_json(state.live_position())
                 elif p == '/api/slots':
                     self.send_json({'save_dir': None if remote else str(state.save_dir), 'latest': state.latest_slot(),
@@ -851,6 +952,8 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json(Lan.set_enabled(state, bool(body.get('enabled'))))
                 elif p == '/api/update':
                     self.send_json(Updates.set_enabled(state, bool(body.get('enabled'))))
+                elif p == '/api/live':   # the control port to ask
+                    self.send_json(state.set_control_port(body.get('port')))
                 elif p == '/api/lang':
                     self.send_json({'ok': True, 'lang': state.set_lang(body.get('lang', 'auto'))})
                 elif p == '/api/focus':

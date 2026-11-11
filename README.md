@@ -93,6 +93,27 @@ interface switches with it. The interface translations (`web/i18n`) are drafts: 
 pull requests. Game terms in them (Korok seeds, Skyview Towers, quest categories, ...) are taken from the
 game's own text where it has one.
 
+### Live position
+
+Without anything else, Link's arrow is where the game last saved. To have it follow him while you play, start
+TotK Recomp with its control port on, the same local endpoint Savage Wind has: add this to `totk.ini`
+
+```ini
+[companion apps]
+control = 7777
+```
+
+or start the game with the environment variable set (PowerShell, in the game folder):
+
+```powershell
+$env:TOTK_CONTROL = '7777'; .\totk.exe
+```
+
+The map then asks the game where Link is and which way he faces, four times a second, and turns the arrow to match.
+The port listens on `127.0.0.1` only and only answers read-only commands; the app only ever sends `pos`. **⚙** →
+*Live position* switches it off or sets another port. This needs a TotK Recomp build with the control socket
+(`docs/control.md` in the recomp).
+
 The window uses Microsoft Edge WebView2, which comes with Windows 10 and 11;
 without it the app uses your browser instead and you stop it with **⚙** → *Quit app*.
 Settings and the data built from your game files are kept in `%LOCALAPPDATA%\TotKProgressMap`; delete that folder to reset.

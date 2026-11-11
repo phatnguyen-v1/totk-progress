@@ -339,7 +339,7 @@ function render() {
   renderPlayer();
 }
 
-// Link's position: live from the running game when TotK Recomp's opt-in live position file is there
+// Link's position: live from the running game when TotK Recomp's control port answers
 // (/api/live, see pollLive), else where the game last saved (PlayerStatus.SavePos). Shown on the layer he's on.
 const playerLayer = L.layerGroup().addTo(map);
 let playerMarker = null, playerMarkerKey = '';
@@ -374,7 +374,7 @@ function renderPlayer() {
   playerTurn = null;
   turnPlayer(p);
 }
-// The arrow points up (north) in the icon; the live file says which way Link faces (heading, degrees clockwise
+// The arrow points up (north) in the icon; the game says which way Link faces (heading, degrees clockwise
 // from north). The angle is kept unwrapped so the short glide between updates never spins the long way round
 // (359 -> 1 turns by 2 degrees). A save has no facing: the arrow then points north.
 let playerTurn = null;
@@ -387,13 +387,14 @@ function turnPlayer(p) {
   img.style.transform = `rotate(${playerTurn}deg)`;
 }
 
-// Live position. TotK Recomp (with its "Live position for map apps" setting on) keeps live/position.json next to
-// totk.exe; the server reads it for /api/live. Fast polls while it answers, slow ones while it doesn't (game closed,
-// setting off, or a recomp without the feature), and none while switched off here.
+// Live position. TotK Recomp started with its control port on (TOTK_CONTROL=<port>, or control = <port> in totk.ini)
+// answers `pos` on 127.0.0.1; the server asks it and answers /api/live. Fast polls while it answers, slow ones while
+// it doesn't (game closed, port off), and none while switched off here.
 const LIVE_MS = 250, LIVE_IDLE_MS = 2000;
 state.liveOn = store.get('live', true);
 state.live = null;
 state.liveReason = 'missing';
+state.livePort = 7777;
 let liveTimer = null;
 function setLive(p, reason) {
   const was = state.live;
@@ -407,13 +408,16 @@ async function pollLive() {
   if (!state.liveOn) { setLive(null, 'off'); return; }
   try {
     const r = await getJSON('/api/live');
+    if (r.port) state.livePort = r.port;
     setLive(r.live ? { x: r.x, y: r.y, z: r.z, heading: r.heading } : null, r.reason);
   } catch { setLive(null, 'missing'); }
   if (state.liveOn) liveTimer = setTimeout(pollLive, state.live ? LIVE_MS : LIVE_IDLE_MS);
 }
 function renderLiveStatus() {
   const el = $('#live-msg');
-  if (el) el.textContent = t('live.status.' + state.liveReason);
+  if (el) el.textContent = t('live.status.' + state.liveReason, { port: state.livePort });
+  const box = $('#live-port');
+  if (box && document.activeElement !== box) box.value = state.livePort;
 }
 
 function renderLegend() {
@@ -801,6 +805,17 @@ if (!REMOTE) { setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 30 * 60 *
 
 // ---------- Live position switch (Settings)
 $('#live-on').checked = state.liveOn;
+$('#live-port-row').hidden = REMOTE;   // a phone can't change settings
+$('#live-port').onchange = async e => {
+  const port = Number(e.target.value);
+  try {
+    const r = await post('/api/live', { port });
+    state.livePort = r.port;
+    pollLive();
+  } catch (err) {
+    $('#live-msg').textContent = tMsg(err.message);
+  }
+};
 $('#live-on').onchange = e => {
   state.liveOn = e.target.checked;
   store.set('live', state.liveOn);

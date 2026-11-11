@@ -94,6 +94,9 @@ select, input[type=search] {
 .mk.player.live img { filter: drop-shadow(0 0 5px rgba(90, 220, 255, .95)); }
 .leaflet-marker-icon.mk.player.live { transition: transform .25s linear; }
 .mk.player.live img { transition: transform .25s linear; }
+.live-port { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; }
+.live-port[hidden] { display: none; }
+.live-port input { width: 7em; }
 .leaflet-zoom-anim .leaflet-marker-icon.mk.player.live { transition: none; }
 .panel-toggle { display: none; }
 .panel-close, .panel-scrim { display: none; }
