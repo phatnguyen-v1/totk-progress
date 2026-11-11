@@ -356,6 +356,7 @@ function renderPlayer() {
   if (key && key === playerMarkerKey && playerMarker) {   // same marker: just move it (live updates, 4 a second)
     playerMarker.setLatLng(toLatLng(p));
     playerMarker.setPopupContent(playerPopup(p));
+    turnPlayer(p);
     return;
   }
   playerLayer.clearLayers();
@@ -370,6 +371,20 @@ function renderPlayer() {
   });
   playerMarker.bindPopup(playerPopup(p));
   playerLayer.addLayer(playerMarker);
+  playerTurn = null;
+  turnPlayer(p);
+}
+// The arrow points up (north) in the icon; the live file says which way Link faces (heading, degrees clockwise
+// from north). The angle is kept unwrapped so the short glide between updates never spins the long way round
+// (359 -> 1 turns by 2 degrees). A save has no facing: the arrow then points north.
+let playerTurn = null;
+function turnPlayer(p) {
+  const img = playerMarker && playerMarker.getElement() && playerMarker.getElement().querySelector('img');
+  if (!img) return;
+  if (typeof p.heading !== 'number') { img.style.transform = ''; playerTurn = null; return; }
+  if (playerTurn === null) playerTurn = p.heading;
+  else playerTurn += ((p.heading - playerTurn) % 360 + 540) % 360 - 180;
+  img.style.transform = `rotate(${playerTurn}deg)`;
 }
 
 // Live position. TotK Recomp (with its "Live position for map apps" setting on) keeps live/position.json next to
@@ -384,7 +399,7 @@ function setLive(p, reason) {
   const was = state.live;
   state.live = p;
   state.liveReason = p ? 'live' : reason || 'missing';
-  if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z))) renderPlayer();
+  if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z || was.heading !== p.heading))) renderPlayer();
   renderLiveStatus();
 }
 async function pollLive() {
@@ -392,7 +407,7 @@ async function pollLive() {
   if (!state.liveOn) { setLive(null, 'off'); return; }
   try {
     const r = await getJSON('/api/live');
-    setLive(r.live ? { x: r.x, y: r.y, z: r.z } : null, r.reason);
+    setLive(r.live ? { x: r.x, y: r.y, z: r.z, heading: r.heading } : null, r.reason);
   } catch { setLive(null, 'missing'); }
   if (state.liveOn) liveTimer = setTimeout(pollLive, state.live ? LIVE_MS : LIVE_IDLE_MS);
 }

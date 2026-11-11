@@ -93,6 +93,7 @@ select, input[type=search] {
 /* live from the running game (/api/live): a cyan glow, and short glides between the 4-a-second updates */
 .mk.player.live img { filter: drop-shadow(0 0 5px rgba(90, 220, 255, .95)); }
 .leaflet-marker-icon.mk.player.live { transition: transform .25s linear; }
+.mk.player.live img { transition: transform .25s linear; }
 .leaflet-zoom-anim .leaflet-marker-icon.mk.player.live { transition: none; }
 .panel-toggle { display: none; }
 .panel-close, .panel-scrim { display: none; }

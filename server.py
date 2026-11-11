@@ -294,7 +294,7 @@ def read_live_position(install_dir, now=None):
     opt-in "Live position for map apps" setting is on (totk.ini `live_position = 1`, or the Menu tab of its F1
     settings menu). The game writes the file; this app only reads it, like the saves.
 
-    {'live': True, 'x', 'y', 'z', 't', 'seq'} while the game runs with a save loaded; otherwise {'live': False,
+    {'live': True, 'x', 'y', 'z', 't', 'seq'[, 'heading']} while the game runs with a save loaded; otherwise {'live': False,
     'reason': ...}: 'missing' (setting off or a game without it), 'stale' (the game is no longer running: the file
     wasn't rewritten for LIVE_STALE_S), 'not_in_world' (title screen or loading) or 'unreadable'. Raises OSError only
     for a file the game is replacing at that moment (the caller keeps the last answer)."""
@@ -323,7 +323,11 @@ def read_live_position(install_dir, now=None):
         return {'live': False, 'reason': 'unreadable'}
     if not all(abs(v) < 100000 for v in (x, y, z)):   # also rejects nan and inf
         return {'live': False, 'reason': 'unreadable'}
-    return {'live': True, 'x': x, 'y': y, 'z': z, 't': t, 'seq': d.get('seq')}
+    out = {'live': True, 'x': x, 'y': y, 'z': z, 't': t, 'seq': d.get('seq')}
+    h = d.get('heading')   # the way Link faces: degrees clockwise from north (-z), left out when unknown
+    if isinstance(h, (int, float)) and not isinstance(h, bool) and abs(h) <= 720:
+        out['heading'] = float(h) % 360
+    return out
 
 
 class State:
