@@ -31,6 +31,7 @@ const SERVER_PATTERNS = [
   [/^Could not open port (\d+) on ([^:]+): (.*)$/s, m => t('msg.port', { port: m[1], ip: m[2], error: m[3] })],
   [/^RuntimeError: (.*)$/s, m => tMsg(m[1])],
   [/^map data: /, () => tMsg('Finding shrines, Koroks and everything else in your game files…')],
+  [/^outfits: /, () => tMsg('Finding every outfit and where to get it…')],
   [/^could not read slot (\d+): (.*)$/s, m => t('msg.slot', { n: m[1], error: m[2] })],
 ];
 function tMsg(s) {
@@ -161,6 +162,9 @@ const state = {
   mystery: store.get('mystery', false),
   quests: null,      // definitions from /data/quests.json
   openQuest: null,
+  omode: store.get('omode', 'missing'),
+  outfits: null,     // definitions from /data/outfits.json
+  openOutfit: null,
 };
 // Layers added after the legend was saved start the way a new user would see them (most are on, the
 // ~1,200 treasure chests are off), instead of all showing because they aren't in the saved "off" list.
@@ -183,26 +187,43 @@ const map = L.map('map', { crs: L.CRS.Simple, minZoom: -1.5, maxZoom: 3, zoomSna
 const bounds = [[-SIZE, 0], [0, SIZE]];
 const overlays = {};
 // Map built from the game's own map tiles: 12 x 10 tiles of 1000 world units = 125 units in this 1500 px space,
-// rows start 125 px down (z -5000). Two detail levels: 300 px tiles zoomed out, 840 px tiles zoomed in.
+// rows start 125 px down (z -5000). Three detail levels: 300 px tiles zoomed out, 840 px tiles zoomed in, and
+// the game's 3000 px tiles for the closest zoom (as close as the game's own map), each cut into split x split pieces.
 const GameTiles = L.TileLayer.extend({
   // ?v=: a new URL after the tiles are redrawn, so the browser doesn't keep showing cached old tiles
   getTileUrl(c) { return `/assets/tiles/${this.options.layerName}/${this.options.lod}/${c.x}-${c.y - 1}.webp?v=${state.tileStamp}`; },
+});
+// A split level is a tile layer at native zoom log2(split): its pieces are 125 px there too, and the first row of
+// pieces starts `split` pieces down. Piece (x, y) is tile (x / split, (y - split) / split), piece (x % split, ...).
+const SplitTiles = L.TileLayer.extend({
+  getTileUrl(c) {
+    const n = this.options.split, y = c.y - n;
+    return `/assets/tiles/${this.options.layerName}/${this.options.lod}/${Math.floor(c.x / n)}-${Math.floor(y / n)}-${c.x % n}-${y % n}.webp?v=${state.tileStamp}`;
+  },
 });
 // The 840 px tiles are added on top from this zoom on. Switched here, not with the layers' minZoom/maxZoom:
 // Leaflet rounds the zoom before checking those, so with quarter-step zooms both layers could be off at
 // once (e.g. 1.25 rounds to 1) and the map went black in places. The 300 px layer always stays underneath,
 // so there's no gap while detailed tiles load.
 const DETAIL_ZOOM = 1.25;
+// The 3000 px pieces from where the 840 px tiles would start to be stretched (840 = 125 * 2^2.75), up to MAX_ZOOM.
+const FINE_ZOOM = 2.75, MAX_ZOOM = 4;
 function gameTileLayer(name) {
   const common = { layerName: name, tileSize: 125, minNativeZoom: 0, maxNativeZoom: 0, minZoom: -10, maxZoom: 10,
     noWrap: true, bounds: L.latLngBounds([[-1375, 0], [-125, 1500]]), keepBuffer: 4 };
   const far = new GameTiles('', { ...common, lod: '02', zIndex: 1 });
   const near = new GameTiles('', { ...common, lod: '01', zIndex: 2 });
+  const split = state.tileSplit && state.tileSplit['00'];
+  const z = split && Math.log2(split);
+  const fine = split ? new SplitTiles('', { ...common, lod: '00', split, minNativeZoom: z, maxNativeZoom: z, zIndex: 3, keepBuffer: 2 }) : null;
   const group = L.layerGroup([far]);
+  const toggle = (layer, want) => {
+    if (want && !group.hasLayer(layer)) group.addLayer(layer);
+    else if (!want && group.hasLayer(layer)) group.removeLayer(layer);
+  };
   group.syncDetail = () => {
-    const want = map.getZoom() >= DETAIL_ZOOM;
-    if (want && !group.hasLayer(near)) group.addLayer(near);
-    else if (!want && group.hasLayer(near)) group.removeLayer(near);
+    toggle(near, map.getZoom() >= DETAIL_ZOOM);
+    if (fine) toggle(fine, map.getZoom() >= FINE_ZOOM);
   };
   return group;
 }
@@ -211,6 +232,9 @@ async function setupBaseMaps() {
   let meta = null;
   try { meta = await getJSON('/assets/tiles/meta.json'); } catch {}
   state.tileStamp = meta ? (meta.built || meta.version || 1) : 1;
+  // the closest zoom once the 3000 px level is drawn (older installs draw it in the background update)
+  state.tileSplit = meta && (meta.lods || []).includes('00') ? meta.split || null : null;
+  if (state.tileSplit) map.setMaxZoom(MAX_ZOOM);
   // tiles drawn from the player's game files at setup; without them the map stays blank but markers still work
   for (const l of ['surface', 'sky', 'depths']) overlays[l] = gameTileLayer(l);
   state.mapSource = meta ? 'game' : 'none';
@@ -620,15 +644,162 @@ $('#quests').addEventListener('toggle', e => {
   const open = store.get('qopen', {}); open[d.dataset.cat] = d.open; store.set('qopen', open);
 }, true);
 
+// ---------- outfits ----------
+// Definitions from /data/outfits.json (build_outfits.py): sets of pieces, each with its upgrade levels (one actor
+// and IsGet flag per level, the materials and rupees each takes) and where to get it. The save gives, per piece,
+// [best level ever had, level carried now] (-1: none) and the material counts in the inventory.
+const outfitLayer = L.layerGroup().addTo(map);
+const pieces = () => (state.outfits || []).flatMap(s => s.pieces);
+const oState = p => (state.progress && state.progress.outfits && state.progress.outfits[p.id]) || [-1, -1];
+const maxLevel = p => p.levels.length - 1;
+const fairiesRestored = () => ((state.progress && state.progress.done.great_fairy) || []).filter(Boolean).length;
+function oStatus(p) {
+  const [ever, now] = oState(p);
+  if (ever < 0) return 'missing';
+  if (ever >= maxLevel(p) && maxLevel(p) > 0) return 'max';
+  return now < 0 ? 'stored' : 'have';
+}
+const OSTATUS = Object.fromEntries(['missing', 'have', 'stored', 'max'].map(k => [k, t('ost.' + k)]));
+const stars = (n, max) => max > 0 ? `<span class="stars">${'★'.repeat(Math.max(n, 0))}<i>${'★'.repeat(max - Math.max(n, 0))}</i></span>` : '';
+// the piece's inventory picture from the game files (build_outfits.write_icons); ?v= changes after a rebuild
+const outfitImg = (p, cls) => p.icon ? `<img class="${cls}" src="/assets/outfiticons/${encodeURIComponent(p.id)}.webp?v=${state.outfitStamp || 0}" alt="" loading="lazy">` : `<span class="${cls} noimg"></span>`;
+const sourceWhere = s => s.type === 'shop'
+  ? (s.place ? t('outfit.shop', { who: s.who, place: s.place }) : t('outfit.shopNoPlace', { who: s.who }))
+  : t('outfit.chest', { place: s.place });
+
+function sourceHtml(p, s, i) {
+  const go = s.points && s.points.length ? `<button class="goto" data-id="${esc(p.id)}" data-src="${i}">${esc(t('goto.outfit'))}</button>` : '';
+  const sub = [];
+  if (s.type === 'shop') {
+    if (s.points && s.points.length > 1 && !s.place) sub.push(tn('outfit.spots', s.points.length));
+    if (s.price) sub.push(t(s.currency === 'poe' ? 'outfit.poes' : 'outfit.price', { n: s.price.toLocaleString(LOCALE) }));
+    if (s.rebuy) sub.push(t('outfit.rebuy'));
+    if (s.later) sub.push(t('outfit.later'));
+  }
+  return `<div class="src"><span>${esc(sourceWhere(s))}${sub.length ? `<br><span class="sub">${esc(sub.join(' · '))}</span>` : ''}</span>${go}</div>`;
+}
+
+function upgradesHtml(p) {
+  if (maxLevel(p) < 1) return '';
+  const [ever] = oState(p);
+  const have = (state.progress && state.progress.materials) || {};
+  const fairies = fairiesRestored();
+  let html = `<div class="sec">${esc(t('outfit.upgrades'))}</div>`;
+  p.levels.forEach((lv, i) => {
+    if (!i) return;
+    const done = ever >= i;
+    const mats = lv.mats.map(([id, name, n]) => {
+      const c = have[id] || 0;
+      return done ? `${esc(name)} ×${n}` : `<span class="${c >= n ? 'ok' : 'short'}">${esc(name)} ${c}/${n}</span>`;
+    });
+    if (lv.rupees) mats.push(esc(t('outfit.price', { n: lv.rupees.toLocaleString(LOCALE) })));
+    const fairy = done ? '' : `<span class="fairy">${esc(tn('outfit.fairiesNeeded', i, { have: fairies }))}</span>`;
+    html += `<div class="lv ${done ? 'done' : ''}"><b>${esc(t('outfit.level', { n: i }))}</b>${done ? `${esc(t('outfit.levelDone'))} · ` : ''}${mats.join(', ')}${fairy}</div>`;
+  });
+  return html;
+}
+
+function renderOutfits() {
+  const el = $('#outfits');
+  if (!state.outfits) { el.innerHTML = `<div class="empty">${t('outfits.noData')}</div>`; $('#osummary').innerHTML = ''; return; }
+  const all = pieces();
+  const q = state.tab === 'outfits' ? state.search.trim().toLowerCase() : '';
+  const haveN = all.filter(p => oState(p)[0] >= 0).length;
+  const upg = all.filter(p => maxLevel(p) > 0);
+  const setsDone = state.outfits.filter(s => s.pieces.every(p => oState(p)[0] >= 0)).length;
+  const small = n => `<small style="color:var(--muted);font-size:12px"> / ${n}</small>`;
+  $('#osummary').innerHTML = [[t('osum.have'), `${haveN}${small(all.length)}`], [t('osum.sets'), `${setsDone}${small(state.outfits.length)}`],
+    [t('osum.max'), `${upg.filter(p => oStatus(p) === 'max').length}${small(upg.length)}`], [t('osum.fairies'), `${fairiesRestored()}${small(4)}`]]
+    .map(([l, n]) => `<div class="big"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+  const open = store.get('oopen', {});
+  let html = '', shown = 0;
+  for (const set of state.outfits) {
+    const list = set.pieces.filter(p => {
+      const st = oStatus(p);
+      if (state.omode === 'missing' && st !== 'missing') return false;
+      if (state.omode === 'have' && st === 'missing') return false;
+      if (state.omode === 'upgrade' && !((st === 'have' || st === 'stored') && maxLevel(p) > 0)) return false;
+      if (!q) return true;
+      const hay = [p.name, set.name, p.effect, ...p.sources.map(s => `${s.who || ''} ${s.place || ''}`)].join(' ');
+      return hay.toLowerCase().includes(q);
+    });
+    if (!list.length) continue;
+    shown += list.length;
+    const got = set.pieces.filter(p => oState(p)[0] >= 0).length;
+    html += `<details class="qgroup" data-set="${esc(set.name)}" ${open[set.name] !== false ? 'open' : ''}><summary>${esc(set.name)}<span class="n">${esc(t('outfits.groupHave', { have: got, all: set.pieces.length }))}</span></summary>`;
+    for (const p of list) {
+      const st = oStatus(p), [ever, now] = oState(p);
+      const meta = [t('oslot.' + p.slot), p.effect].filter(Boolean).join(' · ');
+      const carried = now > 0 ? t('outfit.carried', { n: now }) : st === 'stored' && maxLevel(p) > 0 ? t('outfit.everHad', { n: ever }) : '';
+      html += `<div class="quest outfit ${st} ${state.openOutfit === p.id ? 'open' : ''}" data-id="${esc(p.id)}">
+        <div class="orow">${outfitImg(p, 'oimg')}<div class="ocol">
+        <div class="t"><b>${esc(p.name)}</b>${stars(Math.max(ever, 0), maxLevel(p))}<span class="chip ${st}">${esc(OSTATUS[st])}</span></div>
+        <div class="meta">${esc(meta)}</div></div></div>
+        <div class="body">${p.icon ? outfitImg(p, 'obig') : ''}${carried ? `<div class="need">${esc(carried)}</div>` : ''}
+          <div class="sec">${esc(t('outfit.howTo'))}</div>
+          ${p.sources.length ? p.sources.map((s, i) => sourceHtml(p, s, i)).join('') : `<div class="src">${esc(t('outfit.unknown'))}</div>`}
+          ${upgradesHtml(p)}</div></div>`;
+    }
+    html += '</details>';
+  }
+  el.innerHTML = shown ? html : `<div class="empty">${esc(q ? t('outfits.noneSearch') : t('outfits.none'))}</div>`;
+}
+
+// The source picked with "Show on map": its markers on the layer shown (sky, surface or depths)
+let outfitShown = null;
+function renderOutfitMarkers() {
+  outfitLayer.clearLayers();
+  const p = outfitShown && pieces().find(x => x.id === outfitShown.id);
+  const s = p && p.sources[outfitShown.i];
+  if (!s) return;
+  for (const pt of s.points || []) {
+    if (layerOf(pt[1]) !== state.layer) continue;
+    const m = L.marker(ptLatLng(pt), { icon: L.divIcon({ className: 'omk', html: '★', iconSize: [22, 22] }), zIndexOffset: 1100 });
+    m.bindPopup(`<div class="pop opop">${outfitImg(p, 'pimg')}<div><h3>${esc(p.name)}</h3><div class="row">${esc(sourceWhere(s))}</div></div></div>`);
+    outfitLayer.addLayer(m);
+  }
+}
+
+function showOutfitSource(id, i) {
+  const p = pieces().find(x => x.id === id);
+  const s = p && p.sources[i];
+  if (!s || !s.points || !s.points.length) return;
+  outfitShown = { id, i };
+  // the layer with most of the spots (the Bargainer statues: one at Lookout Landing, six in the Depths), and only
+  // the spots on it; the others show when you switch layers
+  const count = {};
+  for (const pt of s.points) count[layerOf(pt[1])] = (count[layerOf(pt[1])] || 0) + 1;
+  const layer = Object.keys(count).sort((a, b) => count[b] - count[a] || (b === state.layer) - (a === state.layer))[0];
+  const pts = s.points.filter(pt => layerOf(pt[1]) === layer);
+  if (layer !== state.layer) setLayer(layer); else renderOutfitMarkers();
+  if (pts.length === 1) map.flyTo(ptLatLng(pts[0]), Math.max(map.getZoom(), 1.5), { duration: 0.6 });
+  else map.flyToBounds(L.latLngBounds(pts.map(ptLatLng)).pad(0.3), { duration: 0.6, maxZoom: 1.5 });
+  if (window.innerWidth <= 760) document.body.classList.remove('panel-open');
+}
+
+$('#outfits').addEventListener('click', e => {
+  const go = e.target.closest('.goto');
+  if (go) { e.stopPropagation(); showOutfitSource(go.dataset.id, Number(go.dataset.src)); return; }
+  const card = e.target.closest('.outfit');
+  if (card) { state.openOutfit = state.openOutfit === card.dataset.id ? null : card.dataset.id; renderOutfits(); }
+});
+$('#outfits').addEventListener('toggle', e => {
+  const d = e.target.closest('.qgroup');
+  if (!d) return;
+  const open = store.get('oopen', {}); open[d.dataset.set] = d.open; store.set('oopen', open);
+}, true);
+
 function setTab(tab) {
   state.tab = tab; store.set('tab', tab);
   document.body.classList.toggle('tab-quests', tab === 'quests');
+  document.body.classList.toggle('tab-outfits', tab === 'outfits');
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  $('#search').placeholder = tab === 'quests' ? t('search.quests') : t('search.map');
+  $('#search').placeholder = t(tab === 'quests' ? 'search.quests' : tab === 'outfits' ? 'search.outfits' : 'search.map');
   $('#search').value = '';
   state.search = '';
   render();
   renderQuests();
+  renderOutfits();
 }
 
 function setStatus(text, cls) { const s = $('#status'); s.textContent = text; s.className = 'status' + (cls ? ' ' + cls : ''); }
@@ -657,7 +828,7 @@ async function loadProgress() {
   const p = await getJSON('/api/progress?slot=' + encodeURIComponent(state.slot));
   state.progress = p;
   state.lastMtime = p.mtime;
-  renderSummary(); renderLegend(); render(); renderQuests(); renderQuestTargets();
+  renderSummary(); renderLegend(); render(); renderQuests(); renderQuestTargets(); renderOutfits();
   setStatus(t('status.live', { n: p.slot, time: new Date(p.mtime * 1000).toLocaleTimeString(LOCALE) }), 'live');
 }
 
@@ -693,6 +864,7 @@ function setLayer(l) {
   document.querySelectorAll('#layers button[data-layer]').forEach(b => b.classList.toggle('on', b.dataset.layer === l));
   render();
   renderQuestTargets();
+  renderOutfitMarkers();
 }
 
 document.querySelectorAll('#layers button[data-layer]').forEach(b => b.onclick = () => setLayer(b.dataset.layer));
@@ -713,7 +885,7 @@ document.querySelectorAll('#mode button').forEach(b => {
 });
 $('#slot').onchange = e => { state.slot = e.target.value; store.set('slot', state.slot); loadProgress().catch(err => setStatus(tMsg(err.message), 'err')); };
 let searchTimer;
-$('#search').oninput = e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.search = e.target.value; render(); renderQuests(); }, 150); };
+$('#search').oninput = e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.search = e.target.value; render(); renderQuests(); renderOutfits(); }, 150); };
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 document.querySelectorAll('#qmode button').forEach(b => {
   b.classList.toggle('on', b.dataset.q === state.qmode);
@@ -721,6 +893,14 @@ document.querySelectorAll('#qmode button').forEach(b => {
     state.qmode = b.dataset.q; store.set('qmode', state.qmode);
     document.querySelectorAll('#qmode button').forEach(x => x.classList.toggle('on', x === b));
     renderQuests();
+  };
+});
+document.querySelectorAll('#omode button').forEach(b => {
+  b.classList.toggle('on', b.dataset.o === state.omode);
+  b.onclick = () => {
+    state.omode = b.dataset.o; store.set('omode', state.omode);
+    document.querySelectorAll('#omode button').forEach(x => x.classList.toggle('on', x === b));
+    renderOutfits();
   };
 });
 $('#qtargets').checked = state.qtargets;
@@ -984,6 +1164,7 @@ $('#quit').onclick = async () => {
     await setupBaseMaps();
     state.data = await getJSON('/data/map_data.json');
     try { state.quests = (await getJSON('/data/quests.json')).quests; } catch { state.quests = null; }
+    try { const o = await getJSON('/data/outfits.json'); state.outfits = o.sets; state.outfitStamp = o.built || 0; } catch { state.outfits = null; }
     setTab(state.tab);
     setLayer(state.layer);
     renderLegend(); renderSummary();
