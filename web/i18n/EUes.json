@@ -27,6 +27,7 @@
   "legend.hint": "Haz clic en un marcador para ver detalles",
   "legend.show": "Mostrar en el mapa",
   "legend.hide": "Ocultar del mapa",
+  "legend.names": "Nombres de lugares",
   "mystery.toggle": "Sin spoilers: mostrar lo que no has encontrado como ?",
   "mystery.hint": "Oculta el tipo, nombre, contenido y ruta kolog de todo lo que aún no has encontrado",
   "mystery.label": "Sin descubrir",

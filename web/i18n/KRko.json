@@ -27,6 +27,7 @@
   "legend.hint": "마커를 클릭하면 자세히 보기",
   "legend.show": "맵에 표시",
   "legend.hide": "맵에서 숨기기",
+  "legend.names": "지명",
   "mystery.toggle": "스포일러 방지: 찾지 못한 것을 ?로 표시",
   "mystery.hint": "아직 찾지 못한 것의 종류, 이름, 내용물, 코로그 경로를 숨깁니다",
   "mystery.label": "미발견",

@@ -27,6 +27,7 @@
   "legend.hint": "Markierung anklicken für Details",
   "legend.show": "Auf der Karte zeigen",
   "legend.hide": "Auf der Karte ausblenden",
+  "legend.names": "Ortsnamen",
   "mystery.toggle": "Spoilerfrei: Nicht Gefundenes als ? anzeigen",
   "mystery.hint": "Verbirgt Art, Name, Inhalt und Krog-Route von allem, was du noch nicht gefunden hast",
   "mystery.label": "Unentdeckt",

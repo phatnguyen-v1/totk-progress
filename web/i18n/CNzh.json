@@ -27,6 +27,7 @@
   "legend.hint": "点击标记查看详情",
   "legend.show": "在地图上显示",
   "legend.hide": "从地图上隐藏",
+  "legend.names": "地名",
   "mystery.toggle": "防剧透：将未找到的内容显示为 ?",
   "mystery.hint": "隐藏所有尚未找到之物的类型、名称、内容和克洛格路线",
   "mystery.label": "未发现",

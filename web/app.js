@@ -96,6 +96,9 @@ const CATS = [
   // ~1,200 chests: off unless asked for
   { key: 'treasure_chest', data: 'treasure_chests', label: t('cat.treasure_chest'), icon: 'treasure_chest', group: t('group.chests'), size: 20, added: 1 },
 ];
+// Not a marker layer, but switched on and off in the legend the same way (its key in state.off): place names
+const NAMES = 'names';
+const LEGEND = [...CATS, { key: NAMES, on: true, phone: true }];
 const SKY_Y = 750, DEPTHS_Y = -50, SIZE = 1500;
 const POLL_MS = 4000;
 
@@ -150,8 +153,8 @@ const state = {
   slot: store.get('slot', 'latest'),
   layer: store.get('layer', 'surface'),
   mode: store.get('mode', 'missing'),
-  off: new Set(store.get('off', CATS.filter(c => !(REMOTE ? c.phone : c.on)).map(c => c.key))),
-  known: new Set(store.get('known', CATS.filter(c => !c.added).map(c => c.key))),
+  off: new Set(store.get('off', LEGEND.filter(c => !(REMOTE ? c.phone : c.on)).map(c => c.key))),
+  known: new Set(store.get('known', LEGEND.filter(c => !c.added).map(c => c.key))),
   search: '',
   lastMtime: null,
   tab: store.get('tab', 'map'),
@@ -168,10 +171,10 @@ const state = {
 };
 // Layers added after the legend was saved start the way a new user would see them (most are on, the
 // ~1,200 treasure chests are off), instead of all showing because they aren't in the saved "off" list.
-if (CATS.some(c => !state.known.has(c.key))) {
-  for (const c of CATS) if (!state.known.has(c.key) && !(REMOTE ? c.phone : c.on)) state.off.add(c.key);
+if (LEGEND.some(c => !state.known.has(c.key))) {
+  for (const c of LEGEND) if (!state.known.has(c.key) && !(REMOTE ? c.phone : c.on)) state.off.add(c.key);
   store.set('off', [...state.off]);
-  store.set('known', CATS.map(c => c.key));
+  store.set('known', LEGEND.map(c => c.key));
 }
 const QCATS = ['main', 'side_adventure', 'side_quest', 'shrine'].map(k => [k, t('qcat.' + k)]);
 const QSTATUS = Object.fromEntries(['active', 'available', 'queued', 'locked', 'done'].map(k => [k, t('qs.' + k)]));
@@ -256,7 +259,73 @@ const scaleIcons = () => {
   const z = map.getZoom(); // -1.5 (whole map) .. 3
   const s = z <= -1 ? 0.5 : z <= 0 ? 0.65 : z <= 1 ? 0.85 : z <= 2 ? 1 : 1.15;
   map.getContainer().style.setProperty('--s', s);
+  // which place names show (style.css: #map.lt<n> shows .place.t<n>)
+  LABEL_ZOOM.forEach((from, i) => map.getContainer().classList.toggle('lt' + (i + 1), z >= from));
+  declutterLabels();
 };
+// ---------- place names ----------
+// Text on the map, like the game's own map: the big places from mid zoom, the rest as you zoom in (tier n shows from
+// LABEL_ZOOM[n - 1] on; the whole-map view has none). Locations by their kind (build_mapdata: the LocationArea
+// category): towns, temples and sky archipelagos first; stables, the big spots (Great Plateau, the Depths' mines and
+// groves) and Skyview Towers next; then shrines, lightroots and the middle spots; Bargainer Statues and Forge
+// Constructs last. Device Dispensers all have the same name, so none.
+const LABEL_ZOOM = [-0.75, 0.5, 1.5, 2.5];
+const placeTier = k => (/^(City|Dungeon|SkyArchipelago)$/.test(k) ? 1 : /^(Stable|SpotBig)/.test(k) ? 2
+  : /^SpotMiddle/.test(k) ? 3 : k === 'Marker' ? 4 : 0);
+const LABEL_CATS = { skyview_tower: 2, shrine: 3, lightroot: 3, location: o => placeTier(o.kind) };
+// Under the markers and never clickable: a click goes through to the marker (and the stacked-marker list) below.
+map.createPane('labels').style.zIndex = 550;
+const labelLayer = L.layerGroup().addTo(map);
+let labelKey = null;
+function renderLabels() {
+  const on = !!state.data && !state.off.has(NAMES);
+  const key = on ? `${state.layer}|${state.mystery}|${state.progress ? `${state.progress.slot}:${state.progress.mtime}` : ''}` : 'off';
+  if (key === labelKey) return;
+  labelKey = key;
+  labelLayer.clearLayers();
+  if (!on) return;
+  const done = state.progress ? state.progress.done : {};
+  const found = (state.progress && state.progress.found) || {};
+  for (const cat of CATS) {
+    const tier = LABEL_CATS[cat.key];
+    if (!tier) continue;
+    const d = done[cat.key] || [], f = found[cat.key] || [];
+    (state.data[cat.data] || []).forEach((o, i) => {
+      const n = typeof tier === 'function' ? tier(o) : tier;
+      // only on its own layer (sky / surface / depths), like the markers; spoiler-free: a place not visited or
+      // found yet keeps its name to itself, like its ? marker
+      if (!n || !o.display_name || layerOf(o.position.y) !== state.layer || (state.mystery && !d[i] && !f[i])) return;
+      const m = L.marker(toLatLng(o.position), { pane: 'labels', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: `place t${n}`, html: `<span>${esc(tData(o.display_name))}</span>`, iconSize: [0, 0] }) });
+      m._tier = n;
+      labelLayer.addLayer(m);
+    });
+  }
+  declutterLabels();
+}
+// Places that share a spot (Lookout Landing, its Skyview Tower and the Emergency Shelter) would print their names on
+// top of each other: at each zoom, a name that overlaps one of a bigger tier (or an earlier one of its own) is left out.
+function declutterLabels() {
+  const z = map.getZoom(), shown = [];
+  labelLayer.eachLayer(m => {
+    if (!m._icon) return;
+    m._icon.classList.remove('hid');
+    if (z >= LABEL_ZOOM[m._tier - 1]) shown.push(m);
+  });
+  if (!shown.length) return;
+  shown.sort((a, b) => a._tier - b._tier);
+  const top = 11 * (parseFloat(map.getContainer().style.getPropertyValue('--s')) || 1) + 1;
+  const boxes = shown.map(m => {   // all reads first, then all writes: one layout
+    const sp = m._icon.firstChild, p = map.latLngToLayerPoint(m.getLatLng()), w = sp.offsetWidth / 2;
+    return [p.x - w, p.y + top, p.x + w, p.y + top + sp.offsetHeight];
+  });
+  const kept = [];
+  shown.forEach((m, i) => {
+    const b = boxes[i];
+    if (kept.some(k => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1])) m._icon.classList.add('hid');
+    else kept.push(b);
+  });
+}
 map.on('zoomend', scaleIcons);
 scaleIcons();
 map.on('zoomend', () => { const r = unkRadius(); markerLayer.eachLayer(m => m instanceof UnkMarker && m.setRadius(r)); });
@@ -434,6 +503,7 @@ function render() {
       }
     });
   }
+  renderLabels();
   renderPlayer();
 }
 
@@ -482,7 +552,11 @@ function renderLegend() {
   }
   let group = null;
   for (const cat of CATS) {
-    if (cat.group !== group) { group = cat.group; el.insertAdjacentHTML('beforeend', `<h2>${esc(group)}</h2>`); }
+    if (cat.group !== group) {
+      group = cat.group;
+      el.insertAdjacentHTML('beforeend', `<h2>${esc(group)}</h2>`);
+      if (cat.key === 'cave') el.appendChild(namesButton());   // first row of "Places"
+    }
     const total = (state.data[cat.data] || []).length;
     const n = (done[cat.key] || []).filter(Boolean).length;
     const b = document.createElement('button');
@@ -495,6 +569,16 @@ function renderLegend() {
     b.onclick = () => { state.off.has(cat.key) ? state.off.delete(cat.key) : state.off.add(cat.key); store.set('off', [...state.off]); renderLegend(); render(); };
     el.appendChild(b);
   }
+}
+
+function namesButton() {
+  const off = state.off.has(NAMES);
+  const b = document.createElement('button');
+  b.className = 'cat' + (off ? ' off' : '');
+  b.title = off ? t('legend.show') : t('legend.hide');
+  b.innerHTML = `<span class="names-ico">Aa</span><span>${esc(t('legend.names'))}</span>`;
+  b.onclick = () => { off ? state.off.delete(NAMES) : state.off.add(NAMES); store.set('off', [...state.off]); renderLegend(); renderLabels(); };
+  return b;
 }
 
 function renderSummary() {
@@ -924,7 +1008,7 @@ $('#qtargets').onchange = e => { state.qtargets = e.target.checked; store.set('q
 $('#qstarts').checked = state.qstarts;
 $('#qstarts').onchange = e => { state.qstarts = e.target.checked; store.set('qstarts', state.qstarts); renderQuestTargets(); };
 $('#all-on').onclick = () => { state.off.clear(); store.set('off', []); renderLegend(); render(); };
-$('#all-off').onclick = () => { CATS.forEach(c => state.off.add(c.key)); state.off.add(UNK); store.set('off', [...state.off]); renderLegend(); render(); };
+$('#all-off').onclick = () => { LEGEND.forEach(c => state.off.add(c.key)); state.off.add(UNK); store.set('off', [...state.off]); renderLegend(); render(); };
 $('#panel-toggle').onclick = () => document.body.classList.toggle('panel-open');
 // On small screens the open panel covers the ☰ button: close with ×, by tapping the map beside it, or Esc.
 const closePanel = () => document.body.classList.remove('panel-open');
