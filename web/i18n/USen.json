@@ -113,6 +113,7 @@
   "done.dragon_tear.yes": "Memory found",
   "done.dragon_tear.no": "Not found",
   "pop.status": "Status:",
+  "stack.title": "{n} things here",
   "pop.found": "Found, not completed",
   "pop.lynel": "Not tracked: Lynels come back after every Blood Moon",
   "player.where": "Where you were at the last save",

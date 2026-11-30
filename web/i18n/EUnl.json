@@ -111,6 +111,7 @@
   "done.dragon_tear.yes": "Herinnering gevonden",
   "done.dragon_tear.no": "Niet gevonden",
   "pop.status": "Status:",
+  "stack.title": "{n} dingen hier",
   "pop.found": "Gevonden, niet voltooid",
   "pop.lynel": "Niet bijgehouden: Lynels komen terug na elke bloedmaan",
   "player.where": "Waar je was bij de laatste opslag",

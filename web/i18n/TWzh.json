@@ -113,6 +113,7 @@
   "done.dragon_tear.yes": "已找到記憶",
   "done.dragon_tear.no": "未找到",
   "pop.status": "狀態：",
+  "stack.title": "此處有 {n} 項",
   "pop.found": "已發現，未完成",
   "pop.lynel": "不記錄：萊尼爾每逢血月都會復活",
   "player.where": "上次存檔時你所在的位置",
