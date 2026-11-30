@@ -511,6 +511,7 @@ function render() {
 const playerLayer = L.layerGroup().addTo(map);
 let playerMarker = null;
 function renderPlayer() {
+  if (miniTrack()) return;   // the mini map went to Link's layer, which drew him already
   playerLayer.clearLayers();
   playerMarker = null;
   const p = state.progress && state.progress.player;
@@ -1235,6 +1236,58 @@ $('#quit').onclick = async () => {
   document.body.insertAdjacentHTML('beforeend', `<div class="bye"><div><h2>${esc(t('bye.title'))}</h2><p>${esc(t('bye.text'))}</p></div></div>`);
 };
 
+// ---------- Mini map (app window only): the window shrinks to a corner of the screen and stays on top of the game
+// (server.Ui.set_view: size, place, on top), showing only the map around Link and the zoom buttons. It goes to the
+// layer Link is on (no layer buttons in it) and moves with him each time the game saves. Back to the full window with
+// the button at the top right, or Esc. The browser (and the packaged Linux build, which always uses it) has no window
+// to shrink: no button there.
+const MINI_WAIT_MS = 5000;   // dragged around in the mini map: a new save doesn't pull it back to Link before this
+let miniBusy = false, miniTimer = null, miniAt = null, miniDragged = 0;
+$('#mini-btn').hidden = !IN_APP || REMOTE;
+function isMini() { return document.body.classList.contains('mini'); }
+function showMini(on) {
+  document.body.classList.toggle('mini', on);
+  if (on) { closePanel(); showShare(false); }
+}
+async function setMini(on) {
+  if (miniBusy || isMini() === on) return;
+  miniBusy = true;
+  clearTimeout(miniTimer);
+  map.closePopup();
+  showMini(on);
+  try { await post('/api/window', { mode: on ? 'mini' : 'normal' }); }
+  catch (e) { showMini(!on); setStatus(tMsg(e.message), 'err'); }
+  finally { miniBusy = false; }
+  // the window has its new size now: let the map fill it, then go to Link
+  setTimeout(() => { map.invalidateSize(); miniFollow(); }, 200);
+}
+const miniKey = p => `${p.x},${p.y},${p.z}`;
+// Centre on Link where the game last saved, on his layer. True if that changed the layer (setLayer re-renders).
+function miniFollow() {
+  const p = state.progress && state.progress.player;
+  if (!isMini() || !p) return false;
+  miniAt = miniKey(p);
+  const layer = layerOf(p.y) !== state.layer;
+  if (layer) setLayer(layerOf(p.y));
+  map.setView(toLatLng(p), Math.max(map.getZoom(), 1), { animate: false });
+  return layer;
+}
+// Before each renderPlayer: Link has moved (a new save) -> follow him, unless the map was just dragged.
+function miniTrack() {
+  if (!isMini()) return false;
+  const p = state.progress && state.progress.player;
+  if (!p || miniKey(p) === miniAt) return false;
+  const wait = miniDragged + MINI_WAIT_MS - Date.now();
+  clearTimeout(miniTimer);
+  if (wait > 0) { miniTimer = setTimeout(renderPlayer, wait); return false; }
+  return miniFollow();
+}
+map.on('dragstart dragend', () => { miniDragged = Date.now(); });
+$('#mini-btn').onclick = () => setMini(true);
+$('#mini-back').onclick = () => setMini(false);
+$('#mini-back').ondblclick = () => setMini(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && isMini()) setMini(false); });
+
 (async function init() {
   try {
     const st = await getJSON('/api/setup');
@@ -1249,6 +1302,8 @@ $('#quit').onclick = async () => {
     renderLegend(); renderSummary();
     await loadSlots();
     await loadProgress();
+    // reloaded while mini (e.g. a language change): stay mini
+    if (IN_APP && !REMOTE && (await getJSON('/api/window')).view === 'mini') { showMini(true); miniFollow(); }
   } catch (e) {
     setStatus(t('status.error', { error: tMsg(e.message) }), 'err');
   }

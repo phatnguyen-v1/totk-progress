@@ -39,8 +39,18 @@ here, and checked in the app before the next one starts.
    (a name overlapping a bigger one at that zoom is left out, e.g. Lookout Landing's tower and shelter).
    "Place names" in the legend (key `names` in the `off` / `known` prefs, on by default); in spoiler-free mode
    only places visited or found are named. `legend.names` in every `web/i18n/*.json`.
-4. **Mini map** (botw-progress #5): in the app window, a button that shrinks it to a small always-on-top window
-   that follows Link; the same button restores it.
+4. **Mini map** (botw-progress #5): in the app window only (`?app=1`), a round button above the phone button
+   shrinks the window to 360×360 in the bottom right corner of its screen's work area (above the taskbar), on top
+   of the game, with only the map, Link and the zoom buttons (`body.mini`). `POST /api/window {mode: 'mini'|'normal'}`
+   → `Ui.set_view` (pywebview `resize` / `move` / `on_top`; the WinForms form's `MinimumSize` goes from 760×520 to
+   240×240 through `window.native`, since pywebview 6 can't change `min_size` once open; screens from WinForms
+   `Screen.WorkingArea`, else `webview.screens`). It centres on Link's save position and goes to his layer (no
+   layer buttons in it); each new save moves it to him again, unless the map was dragged in the last 5 s. Live
+   following comes with the live position (`feature/live-position`). Back with the ⤢ button at the top right (or a
+   double-click on it) or Esc: the normal size, place and maximized state come back and on-top goes off. The mini
+   window's place and size (moved or resized by the user) are kept in the `ui` prefs as `mini` (written by the
+   server when going back or closing; a kept place no longer on any screen falls back to the corner). Closing in
+   mini mode quits as before. Browser and Linux builds: button hidden.
 
 Already here: Korok puzzle types (`HIDE_TYPES`). Not needed: BotW's voice notes (#4); TotK's memories are the
 Dragon's Tears layer.

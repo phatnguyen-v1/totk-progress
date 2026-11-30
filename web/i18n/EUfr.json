@@ -162,6 +162,10 @@
   "status.remoteNotSetUp": "L'application sur votre PC n'est pas encore configurée. Terminez d'abord la configuration sur le PC.",
   "status.error": "Erreur : {error}",
 
+  "mini.button": "Mini-carte",
+  "mini.title": "Mini-carte : une petite fenêtre au-dessus du jeu qui suit Link",
+  "mini.back": "Revenir à la fenêtre complète",
+  "mini.backTitle": "Revenir à la fenêtre complète (Échap)",
   "share.title": "Ouvrir sur votre téléphone",
   "share.note": "Uniquement pour les téléphones et tablettes sur le <b>même Wi-Fi ou réseau</b> que ce PC. Cela ne marche pas en données mobiles ni depuis un autre réseau.",
   "share.what": "Affiche cette carte, vos quêtes et votre progression sur l'autre appareil, en lecture seule : il ne peut rien modifier sur ce PC.",
