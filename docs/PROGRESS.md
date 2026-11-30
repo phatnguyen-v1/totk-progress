@@ -20,6 +20,23 @@ Where the project stands, what was learned along the way, and what's next. Updat
 4. Later: Hyrule Compendium; BotW (issue #2) is now its own app, [botw-progress](https://github.com/phatnguyen-v1/botw-progress) (v0.1.0, 2026-11-11); SignPath code signing
    once the project is more established.
 
+### Plan: features shared with botw-progress (one PR, one commit per step)
+The issues raised on botw-progress (its draft PR #7) apply here too. Each step is done there first, then ported
+here, and checked in the app before the next one starts.
+1. **Stacked markers**: markers on top of each other (a chest on a Korok's rock, a quest next to a shrine) can't
+   all be clicked. A click gathers every marker within ~16 px (map, quest and outfit markers): one alone opens its
+   own popup, several open one list with a row each that expands to the details, and the hovered or open row
+   lights up its marker. Ported from botw-progress `web/app.js` (`stackable()` / `stackClick()`), `.stack` styles,
+   `stack.title` in every `web/i18n/*.json`.
+2. **Portable mode** (botw-progress #6): a `portable.txt` next to the exe makes `paths.DATA` the exe's folder.
+3. **Place names on the map** (botw-progress #3): place names as text labels from a zoom level on; a legend
+   toggle; hidden in spoiler-free mode for places not visited.
+4. **Mini map** (botw-progress #5): in the app window, a button that shrinks it to a small always-on-top window
+   that follows Link; the same button restores it.
+
+Already here: Korok puzzle types (`HIDE_TYPES`). Not needed: BotW's voice notes (#4); TotK's memories are the
+Dragon's Tears layer.
+
 ## Done
 
 ### v1.0: progress map (2026-11-09)
