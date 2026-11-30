@@ -185,6 +185,7 @@
   "setup.noneFound": "没有自动找到 TotK Recomp 文件夹。请点击<b>浏览…</b>，选择包含 <code>totk.exe</code> 的文件夹。",
   "setup.step2": "2. 地图和挑战数据",
   "setup.dataNote": "第一次运行时，应用会根据你自己的 TotK Recomp 游戏文件绘制地图，并找出所有神庙、克洛格、洞窟和挑战（约一分钟，20&nbsp;MB）。不会下载任何内容。所有内容都保存在 {dir}。",
+  "setup.portable": "（便携版）",
   "setup.go": "设置",
   "setup.save": "保存",
   "setup.retry": "重试",

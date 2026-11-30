@@ -183,6 +183,7 @@
   "setup.noneFound": "Nenhuma pasta do TotK Recomp encontrada automaticamente. Clique em <b>Procurar…</b> e escolha a pasta que tem o <code>totk.exe</code>.",
   "setup.step2": "2. Dados do mapa e das missões",
   "setup.dataNote": "Na primeira vez, o app desenha o mapa e encontra cada santuário, korok, caverna e missão nos seus próprios arquivos do TotK Recomp (cerca de um minuto, 20&nbsp;MB). Nada é baixado. Tudo fica guardado em {dir}.",
+  "setup.portable": "(portátil)",
   "setup.go": "Configurar",
   "setup.save": "Salvar",
   "setup.retry": "Tentar de novo",

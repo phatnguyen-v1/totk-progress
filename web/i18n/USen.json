@@ -185,6 +185,7 @@
   "setup.noneFound": "No TotK Recomp folder found automatically. Click <b>Browse…</b> and pick the folder that has <code>totk.exe</code>.",
   "setup.step2": "2. Map and quest data",
   "setup.dataNote": "The first time, the app draws the map and finds every shrine, Korok, cave and quest in your own TotK Recomp game files (about a minute, 20&nbsp;MB). Nothing is downloaded. Everything is stored in {dir}.",
+  "setup.portable": "(portable)",
   "setup.go": "Set up",
   "setup.save": "Save",
   "setup.retry": "Try again",

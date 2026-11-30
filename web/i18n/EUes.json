@@ -183,6 +183,7 @@
   "setup.noneFound": "No se ha encontrado automáticamente ninguna carpeta de TotK Recomp. Haz clic en <b>Examinar…</b> y elige la carpeta que tiene <code>totk.exe</code>.",
   "setup.step2": "2. Datos del mapa y de las misiones",
   "setup.dataNote": "La primera vez, la aplicación dibuja el mapa y encuentra cada santuario, kolog, cueva y misión en tus propios archivos de TotK Recomp (alrededor de un minuto, 20&nbsp;MB). No se descarga nada. Todo se guarda en {dir}.",
+  "setup.portable": "(portátil)",
   "setup.go": "Configurar",
   "setup.save": "Guardar",
   "setup.retry": "Reintentar",

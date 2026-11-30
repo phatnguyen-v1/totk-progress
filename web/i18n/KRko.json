@@ -183,6 +183,7 @@
   "setup.noneFound": "TotK Recomp 폴더를 자동으로 찾지 못했습니다. <b>찾아보기…</b>를 클릭하고 <code>totk.exe</code>가 있는 폴더를 고르세요.",
   "setup.step2": "2. 맵과 챌린지 데이터",
   "setup.dataNote": "처음에는 내 TotK Recomp 게임 파일에서 맵을 그리고 모든 사당, 코로그, 동굴, 챌린지를 찾습니다(약 1분, 20&nbsp;MB). 아무것도 다운로드하지 않습니다. 모두 {dir}에 저장됩니다.",
+  "setup.portable": "(포터블)",
   "setup.go": "설정",
   "setup.save": "저장",
   "setup.retry": "다시 시도",
