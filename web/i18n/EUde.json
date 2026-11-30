@@ -161,6 +161,10 @@
   "status.remoteNotSetUp": "Die App auf deinem PC ist noch nicht eingerichtet. Schließe die Einrichtung dort zuerst ab.",
   "status.error": "Fehler: {error}",
 
+  "mini.button": "Minikarte",
+  "mini.title": "Minikarte: ein kleines Fenster über dem Spiel, das Link folgt",
+  "mini.back": "Zurück zum vollen Fenster",
+  "mini.backTitle": "Zurück zum vollen Fenster (Esc)",
   "share.title": "Auf dem Handy öffnen",
   "share.note": "Nur für Handys und Tablets im <b>selben WLAN oder Netzwerk</b> wie dieser PC. Über mobile Daten oder aus einem anderen Netzwerk geht es nicht.",
   "share.what": "Zeigt diese Karte, deine Aufgaben und deinen Fortschritt auf dem anderen Gerät, nur lesend: Es kann auf diesem PC nichts ändern.",

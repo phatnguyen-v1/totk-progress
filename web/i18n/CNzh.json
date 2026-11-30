@@ -163,6 +163,10 @@
   "status.remoteNotSetUp": "电脑上的应用尚未设置。请先在电脑上完成设置。",
   "status.error": "错误：{error}",
 
+  "mini.button": "小地图",
+  "mini.title": "小地图：显示在游戏上方、跟随林克的小窗口",
+  "mini.back": "返回完整窗口",
+  "mini.backTitle": "返回完整窗口（Esc）",
   "share.title": "在手机上打开",
   "share.note": "仅限与这台电脑处于<b>同一 Wi-Fi 或网络</b>的手机和平板。使用移动数据或其他网络时无法打开。",
   "share.what": "在其他设备上显示这张地图、你的挑战和进度，仅供查看：无法更改这台电脑上的任何内容。",

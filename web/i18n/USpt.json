@@ -161,6 +161,10 @@
   "status.remoteNotSetUp": "O app no seu PC ainda não foi configurado. Termine a configuração lá primeiro.",
   "status.error": "Erro: {error}",
 
+  "mini.button": "Minimapa",
+  "mini.title": "Minimapa: uma janela pequena sobre o jogo que segue Link",
+  "mini.back": "Voltar à janela completa",
+  "mini.backTitle": "Voltar à janela completa (Esc)",
   "share.title": "Abrir no celular",
   "share.note": "Só para celulares e tablets na <b>mesma rede Wi-Fi ou rede</b> deste PC. Não funciona com dados móveis nem de outra rede.",
   "share.what": "Mostra este mapa, suas missões e seu progresso no outro aparelho, só leitura: ele não pode mudar nada neste PC.",

@@ -161,6 +161,10 @@
   "status.remoteNotSetUp": "De app op je pc is nog niet ingesteld. Rond daar eerst het instellen af.",
   "status.error": "Fout: {error}",
 
+  "mini.button": "Minikaart",
+  "mini.title": "Minikaart: een klein venster boven het spel dat Link volgt",
+  "mini.back": "Terug naar het volledige venster",
+  "mini.backTitle": "Terug naar het volledige venster (Esc)",
   "share.title": "Openen op je telefoon",
   "share.note": "Alleen voor telefoons en tablets op <b>hetzelfde wifi- of netwerk</b> als deze pc. Werkt niet via mobiele data of vanaf een ander netwerk.",
   "share.what": "Toont deze kaart, je missies en voortgang op het andere apparaat, alleen-lezen: het kan niets op deze pc veranderen.",
