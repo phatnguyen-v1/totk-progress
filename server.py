@@ -38,7 +38,7 @@ CONTENT_TYPES = {
     '.jpg': 'image/jpeg', '.ico': 'image/x-icon',
 }
 # Bump when build_mapdata's output changes: existing installs then rebuild the map data (not the tiles).
-DATA_VERSION = 6   # 6: outfits.json (and the armor chests say what they hold)
+DATA_VERSION = 7   # 6: outfits.json (and the armor chests say what they hold), 7: location kinds (place names)
 
 
 def have_assets():

@@ -29,8 +29,16 @@ here, and checked in the app before the next one starts.
    lights up its marker. Ported from botw-progress `web/app.js` (`stackable()` / `stackClick()`), `.stack` styles,
    `stack.title` in every `web/i18n/*.json`.
 2. **Portable mode** (botw-progress #6): a `portable.txt` next to the exe makes `paths.DATA` the exe's folder.
-3. **Place names on the map** (botw-progress #3): place names as text labels from a zoom level on; a legend
-   toggle; hidden in spoiler-free mode for places not visited.
+3. **Place names on the map** (botw-progress #3): place, shrine, lightroot and Skyview Tower names as text under
+   their spot, only on their own layer (sky / surface / depths), in tiers by zoom: towns, temples and sky
+   archipelagos (`City`, `Dungeon`, `SkyArchipelago`) from -0.75; stables, `SpotBig*` (Great Plateau, the Depths'
+   mines and groves) and Skyview Towers from 0.5; shrines, lightroots and `SpotMiddle*` from 1.5; Bargainer
+   Statues and Forge Constructs from 2.5; Device Dispensers (all the same name) never; the whole-map view has
+   none. `build_mapdata` gives each location its `kind` (the LocationArea category; `DATA_VERSION` 7).
+   `renderLabels()`: non-interactive markers in their own pane under the marker pane, plus `declutterLabels()`
+   (a name overlapping a bigger one at that zoom is left out, e.g. Lookout Landing's tower and shelter).
+   "Place names" in the legend (key `names` in the `off` / `known` prefs, on by default); in spoiler-free mode
+   only places visited or found are named. `legend.names` in every `web/i18n/*.json`.
 4. **Mini map** (botw-progress #5): in the app window, a button that shrinks it to a small always-on-top window
    that follows Link; the same button restores it.
 

@@ -27,6 +27,7 @@
   "legend.hint": "Cliquez sur un repère pour les détails",
   "legend.show": "Afficher sur la carte",
   "legend.hide": "Masquer de la carte",
+  "legend.names": "Noms des lieux",
   "mystery.toggle": "Sans spoiler : afficher ce que vous n'avez pas trouvé en ?",
   "mystery.hint": "Masque le type, le nom, le contenu et le parcours Korogu de tout ce que vous n'avez pas encore trouvé",
   "mystery.label": "Non découvert",

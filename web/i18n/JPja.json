@@ -27,6 +27,7 @@
   "legend.hint": "マーカーをクリックで詳細",
   "legend.show": "マップに表示",
   "legend.hide": "マップから隠す",
+  "legend.names": "地名",
   "mystery.toggle": "ネタバレ防止：未発見のものを ? で表示",
   "mystery.hint": "まだ見つけていないものの種類・名前・中身・コログのルートを隠します",
   "mystery.label": "未発見",
