@@ -103,6 +103,13 @@ The window uses Microsoft Edge WebView2, which comes with Windows 10 and 11;
 without it the app uses your browser instead and you stop it with **⚙** → *Quit app*.
 Settings and the data built from your game files are kept in `%LOCALAPPDATA%\TotKProgressMap`; delete that folder to reset.
 
+**Portable mode:** to keep everything next to the exe instead (on a USB stick, say), create an empty file named
+`portable.txt` next to `TotKProgressMap.exe` (Linux: next to the binary). Settings, the built map data, the log and
+the window's browser data then live in that folder, and **⚙** shows the folder with *(portable)*. To keep what you
+already have, copy the contents of `%LOCALAPPDATA%\TotKProgressMap` into that folder first. If the folder can't be
+written to (e.g. inside `Program Files`), the app ignores `portable.txt` and uses the normal folder (`app.log` says
+why).
+
 ## Run from source
 
 Needs Python 3.10+. Double-click `start.bat` (Linux: `sh start.sh`, which makes a `.venv` when the

@@ -185,6 +185,7 @@
   "setup.noneFound": "TotK Recomp のフォルダーが自動では見つかりませんでした。<b>参照…</b>をクリックして、<code>totk.exe</code> があるフォルダーを選んでください。",
   "setup.step2": "2. マップとチャレンジのデータ",
   "setup.dataNote": "初回は、あなたの TotK Recomp のゲームファイルからマップを描き、すべての祠、コログ、洞窟、チャレンジを探します（約 1 分、20&nbsp;MB）。何もダウンロードしません。すべて {dir} に保存されます。",
+  "setup.portable": "（ポータブル）",
   "setup.go": "セットアップ",
   "setup.save": "保存",
   "setup.retry": "もう一度",

@@ -184,6 +184,7 @@
   "setup.noneFound": "Aucun dossier TotK Recomp trouvé automatiquement. Cliquez sur <b>Parcourir…</b> et choisissez le dossier qui contient <code>totk.exe</code>.",
   "setup.step2": "2. Données de la carte et des quêtes",
   "setup.dataNote": "La première fois, l'application dessine la carte et trouve chaque sanctuaire, Korogu, grotte et quête dans vos propres fichiers de jeu TotK Recomp (environ une minute, 20&nbsp;Mo). Rien n'est téléchargé. Tout est enregistré dans {dir}.",
+  "setup.portable": "(portable)",
   "setup.go": "Configurer",
   "setup.save": "Enregistrer",
   "setup.retry": "Réessayer",

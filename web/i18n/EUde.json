@@ -183,6 +183,7 @@
   "setup.noneFound": "Kein TotK Recomp-Ordner automatisch gefunden. Klicke auf <b>Durchsuchen…</b> und wähle den Ordner mit <code>totk.exe</code>.",
   "setup.step2": "2. Karten- und Aufgabendaten",
   "setup.dataNote": "Beim ersten Mal zeichnet die App die Karte und findet jeden Schrein, jeden Krog, jede Höhle und jede Aufgabe in deinen eigenen TotK Recomp-Spieldateien (etwa eine Minute, 20&nbsp;MB). Nichts wird heruntergeladen. Alles wird gespeichert in {dir}.",
+  "setup.portable": "(portabel)",
   "setup.go": "Einrichten",
   "setup.save": "Speichern",
   "setup.retry": "Erneut versuchen",

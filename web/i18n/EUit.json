@@ -183,6 +183,7 @@
   "setup.noneFound": "Nessuna cartella di TotK Recomp trovata automaticamente. Clicca su <b>Sfoglia…</b> e scegli la cartella con <code>totk.exe</code>.",
   "setup.step2": "2. Dati della mappa e delle missioni",
   "setup.dataNote": "La prima volta l'app disegna la mappa e trova ogni sacrario, Korogu, grotta e missione nei tuoi file di gioco di TotK Recomp (circa un minuto, 20&nbsp;MB). Non viene scaricato nulla. Tutto viene salvato in {dir}.",
+  "setup.portable": "(portatile)",
   "setup.go": "Configura",
   "setup.save": "Salva",
   "setup.retry": "Riprova",
