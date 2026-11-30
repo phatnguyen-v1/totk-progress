@@ -301,7 +301,12 @@ def parse(path, map_data):
         flags = []
         for obj in map_data.get(key, []):
             if rule == 'guid':
-                flags.append(int(obj['guid_hash']) in guids)
+                opened = int(obj['guid_hash']) in guids
+                # An armor chest also counts once Link has had what it holds (IsGet.<armor>, kept when sold):
+                # some saves miss opened armor chests from the GUID list (issue #9: Yiga and Charged sets)
+                if not opened and cat == 'armor_chest' and obj.get('drop'):
+                    opened = bool(table.get(mmh3(f"IsGet.{obj['drop']}")))
+                flags.append(opened)
                 continue
             if rule == 'none':
                 flags.append(False)
