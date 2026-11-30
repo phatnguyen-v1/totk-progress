@@ -111,6 +111,7 @@
   "done.dragon_tear.yes": "Erinnerung gefunden",
   "done.dragon_tear.no": "Nicht gefunden",
   "pop.status": "Status:",
+  "stack.title": "{n} Dinge hier",
   "pop.found": "Gefunden, nicht abgeschlossen",
   "pop.lynel": "Nicht erfasst: Leunen kehren nach jedem Blutmond zurück",
   "player.where": "Wo du beim letzten Speichern warst",

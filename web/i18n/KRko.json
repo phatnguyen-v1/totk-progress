@@ -111,6 +111,7 @@
   "done.dragon_tear.yes": "기억을 찾음",
   "done.dragon_tear.no": "못 찾음",
   "pop.status": "상태:",
+  "stack.title": "여기에 {n}개",
   "pop.found": "발견함, 클리어 안 함",
   "pop.lynel": "기록 안 됨: 라이넬은 블러드문마다 다시 나타납니다",
   "player.where": "마지막 세이브 때 있던 곳",

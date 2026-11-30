@@ -113,6 +113,7 @@
   "done.dragon_tear.yes": "已找到记忆",
   "done.dragon_tear.no": "未找到",
   "pop.status": "状态：",
+  "stack.title": "此处有 {n} 项",
   "pop.found": "已发现，未完成",
   "pop.lynel": "不记录：莱尼尔每逢血月都会复活",
   "player.where": "上次存档时你所在的位置",
