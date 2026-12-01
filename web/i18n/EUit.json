@@ -113,6 +113,7 @@
   "done.dragon_tear.no": "Non trovata",
   "pop.status": "Stato:",
   "stack.title": "{n} cose qui",
+  "stack.height": "a {h} m",
   "pop.found": "Trovato, non completato",
   "pop.lynel": "Non tracciati: i Lynel tornano dopo ogni luna rossa",
   "player.where": "Dov'eri all'ultimo salvataggio",

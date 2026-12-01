@@ -380,6 +380,9 @@ function objName(cat, o) {
   return o.type ? t('name.typed', { name: one, type: tData(o.type) }) : one;
 }
 
+// what tells a marker apart from another of its kind in the same spot: a chest's contents, else its height
+const stackNote = o => o.drop ? o.display_name || o.drop : t('stack.height', { h: Math.round(o.position.y) });
+
 function popupRows(cat, o, done, found) {
   const p = o.position;
   const [yes, no] = DONE_WORDS[cat.key] || [t('done.yes'), t('done.no')];
@@ -395,7 +398,9 @@ function popupRows(cat, o, done, found) {
 // Markers that sit on top of each other (a chest on a Korok's rock, a side quest next to a shrine, Link standing on
 // something) can't all be clicked. So a click looks for every marker drawn near the clicked one: one alone opens its
 // own popup, several open one list, a row per marker that expands to that marker's details. Each marker carries what
-// the list needs in _st: { icon: html, name, st: 'yes' | 'found' | 'no' | '' (status dot), body: () => html, pop?: () => html }.
+// the list needs in _st: { icon: html, name, st: 'yes' | 'found' | 'no' | '' (status dot), body: () => html, pop?: () => html,
+// kind?: what it is (Caves, Bubbul frogs), note?: what sets it apart from others of its kind (Royal Guard Boots, at 120 m) }.
+// A ? (spoiler-free) marker has neither: its row may only ever say "#1", "#2".
 // Only the current layer (sky / surface / depths) is ever drawn, so a stack never mixes layers.
 const stackLayers = () => [markerLayer, questLayer, outfitLayer, playerLayer];
 function stackable(m, st) {
@@ -442,11 +447,30 @@ function lightMarker(m) {
   else { m._stZ = m.options.zIndexOffset; m.setZIndexOffset(20000); m._icon && m._icon.classList.add('stack-hl'); }
 }
 map.on('popupclose', () => lightMarker(null));
+// Rows that would read the same (a cave and its Bubbul frog, two chests) get a word after the name: the kind when
+// the look-alikes are different kinds of thing, else the note (a chest's contents, a height), else a number. Rows
+// with a name of their own get nothing.
+function stackQualifiers(ms) {
+  const out = ms.map(() => '');
+  const groups = {};
+  ms.forEach((m, i) => (groups[m._st.name] = groups[m._st.name] || []).push(i));
+  for (const g of Object.values(groups)) {
+    if (g.length < 2) continue;
+    const kinds = new Set(g.map(i => ms[i]._st.kind || ''));
+    for (const i of g) out[i] = (kinds.size > 1 ? ms[i]._st.kind : ms[i]._st.note) || '';
+    const seen = {};
+    for (const i of g) seen[out[i]] = (seen[out[i]] || 0) + 1;
+    const n = {};
+    for (const i of g) if (seen[out[i]] > 1) { n[out[i]] = (n[out[i]] || 0) + 1; out[i] = `${out[i]} #${n[out[i]]}`.trim(); }
+  }
+  return out;
+}
 function stackList(ms) {
   const el = document.createElement('div');
+  const qual = stackQualifiers(ms);
   el.className = 'pop stack';
   el.innerHTML = `<h3>${esc(t('stack.title', { n: ms.length }))}</h3>` + ms.map((m, i) => `<details data-i="${i}">
-    <summary><span class="si">${m._st.icon}</span><span class="nm">${esc(m._st.name)}</span>${m._st.st ? `<i class="sd ${m._st.st}"></i>` : ''}</summary>
+    <summary><span class="si">${m._st.icon}</span><span class="nm">${esc(m._st.name)}${qual[i] ? ` <span class="nq">· ${esc(qual[i])}</span>` : ''}</span>${m._st.st ? `<i class="sd ${m._st.st}"></i>` : ''}</summary>
     <div class="sb"></div></details>`).join('');
   const rows = [...el.querySelectorAll('details')];
   const openRow = () => rows.find(d => d.open);
@@ -494,7 +518,7 @@ function render() {
       stackable(m, hidden
         ? { icon: '<b class="unk">?</b>', name: t('mystery.label'), st: '', body: () => unkRows(o) }
         : { icon: `<img src="${iconSrc(cat.icon)}" alt="">`, name: objName(cat, o), st: cat.track === false ? '' : isDone ? 'yes' : isFound ? 'found' : 'no',
-            body: () => popupRows(cat, o, isDone, isFound) });
+            body: () => popupRows(cat, o, isDone, isFound), kind: SINGULAR[cat.key] || cat.label, note: stackNote(o) });
       markerLayer.addLayer(m);
       const path = o.path && (o.path.flowers ? o.path.flowers.map(f => f.position) : o.path.start && [o.path.start, o.path.end]);
       if (path && !isDone && !hidden) {
@@ -703,7 +727,7 @@ function renderQuestTargets(focusId) {
       for (const p of (s ? s.points : [])) {
         if (layerOf(p[1]) !== state.layer) continue;
         const m = L.marker(ptLatLng(p), { icon: L.divIcon({ className: 'qmk' + (focus ? ' focus' : ''), iconSize: [26, 26] }), zIndexOffset: 1000 });
-        stackable(m, { icon: '<b class="q"></b>', name: x.name, st: '', body: () => `<div class="row">${esc(t('quest.current', { step: humanize(step) }))}</div>
+        stackable(m, { icon: '<b class="q"></b>', name: x.name, kind: t('tab.quests'), st: '', body: () => `<div class="row">${esc(t('quest.current', { step: humanize(step) }))}</div>
           <div class="row">${esc([x.giver, x.region].filter(Boolean).join(' · '))}</div>` });
         questLayer.addLayer(m);
       }
@@ -712,7 +736,7 @@ function renderQuestTargets(focusId) {
       for (const p of startPoints(x).slice(0, approx ? 1 : 4)) {
         if (layerOf(p[1]) !== state.layer) continue;
         const m = L.marker(ptLatLng(p), { icon: L.divIcon({ className: 'smk' + (approx ? ' approx' : '') + (focus ? ' focus' : ''), html: '!', iconSize: [22, 22] }), zIndexOffset: 900 });
-        stackable(m, { icon: `<b class="s${approx ? ' approx' : ''}">!</b>`, name: x.name, st: '', body: () => `
+        stackable(m, { icon: `<b class="s${approx ? ' approx' : ''}">!</b>`, name: x.name, kind: t('tab.quests'), st: '', body: () => `
           <div class="row">${QSTATUS[st]}${x.giver ? ` · ${esc(x.giver)}` : ''}${x.region ? ` · ${esc(x.region)}` : ''}</div>
           <div class="row">${esc(approx ? t('quest.approx') : t('quest.giverSpot'))}</div>` });
         questLayer.addLayer(m);
@@ -855,7 +879,7 @@ function renderOutfitMarkers() {
   for (const pt of s.points || []) {
     if (layerOf(pt[1]) !== state.layer) continue;
     const m = L.marker(ptLatLng(pt), { icon: L.divIcon({ className: 'omk', html: '★', iconSize: [22, 22] }), zIndexOffset: 1100 });
-    stackable(m, { icon: '<b class="o">★</b>', name: p.name, st: '', body: () => `<div class="row">${esc(sourceWhere(s))}</div>`,
+    stackable(m, { icon: '<b class="o">★</b>', name: p.name, kind: t('tab.outfits'), st: '', body: () => `<div class="row">${esc(sourceWhere(s))}</div>`,
       pop: () => `<div class="pop opop">${outfitImg(p, 'pimg')}<div><h3>${esc(p.name)}</h3><div class="row">${esc(sourceWhere(s))}</div></div></div>` });
     outfitLayer.addLayer(m);
   }

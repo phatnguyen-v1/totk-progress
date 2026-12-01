@@ -115,6 +115,7 @@
   "done.dragon_tear.no": "未発見",
   "pop.status": "状態：",
   "stack.title": "ここに{n}件",
+  "stack.height": "高さ{h}m",
   "pop.found": "発見済み・未クリア",
   "pop.lynel": "記録なし：ライネルはブラッディムーンのたびに復活します",
   "player.where": "最後にセーブした場所",
