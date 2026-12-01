@@ -51,6 +51,9 @@ here, and checked in the app before the next one starts.
    window's place and size (moved or resized by the user) are kept in the `ui` prefs as `mini` (written by the
    server when going back or closing; a kept place no longer on any screen falls back to the corner). Closing in
    mini mode quits as before. Browser and Linux builds: button hidden.
+   Fix F1 (in-game test: mini froze over the game until clicked): an Alt tap reaching the window left the
+   WinForms form in system-menu mode, which also stops the WebView2 page; `Ui._menu_guard` (a thread started on
+   `shown`) posts `WM_CANCELMODE` when the form is in menu mode but not the foreground window.
 
 Already here: Korok puzzle types (`HIDE_TYPES`). Not needed: BotW's voice notes (#4); TotK's memories are the
 Dragon's Tears layer.
