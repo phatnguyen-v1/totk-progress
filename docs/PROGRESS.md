@@ -2,13 +2,13 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
-## Status (2026-12-01)
+## Status (2026-12-02)
 
 | | |
 |---|---|
-| Next release | v1.9.0: stacked markers, portable mode, place names, mini map (PR #11), armor chests counted from the armor you have (#9). Checked by a browser retest of every step and an in-game test with TotK Recomp (mini map over the game, layer switch on new saves, the owner's save) |
-| Previous release | [v1.8.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.8.0): Outfits tab (every armor piece, upgrades, where to get it), map tiles as image/webp (PR #4) |
-| Release files | `TotKProgressMap.exe` 24.8 MB, SHA-256 `346bd6e7739d98078d9f7a3259d7d618dafbbec85dd0ed674d97bc15f31283c5`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `ae3f7f94bb3d1ba51342af040ab8d69b0dc56786fd54d0d06629039bef5d17ca` |
+| Next release | v1.9.1, faster map: the collectible markers are drawn on one canvas instead of ~2,700 HTML elements. Browser test with every category on, surface: pan/zoom 144 fps (screen limit), slowest frame 14 ms, was ~83 fps with 1 frame in 20 over 42 ms and stutters to ~100 ms; a full marker redraw 14 ms, was 109 ms |
+| Latest release | [v1.9.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.0): stacked markers, portable mode, place names, mini map (PR #11), armor chests counted from the armor you have (#9). Checked by a browser retest of every step and an in-game test with TotK Recomp (mini map over the game, layer switch on new saves, the owner's save) |
+| Release files | v1.9.0: `TotKProgressMap.exe` 24.8 MB, SHA-256 `b12821e9ad2cef364a0e2948a105f0904a42d634b446b2409cd10e6984977e71`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `6e42b6fdca8de3db07c3681bd564f3c69b7fb77a183509fbc0056c22843f95b5` |
 | VirusTotal | v1.8.0 not scanned yet. v1.6.0 exe: 2 of 71 (Bkav Pro, SecureAge), every major engine clean |
 | Release check | CI: both builds, Linux start-up smoke test. From source against the owner's save: upgrade from v1.7.0 data, Outfits tab, filters, Show on map on the surface and in the Depths. Not yet checked against a save with upgraded armor (the owner's saves are early) |
 | Tested on | TotK Recomp v0.3.13 with game 1.2.1, English (USen), saves on `F:`; game 1.4.3 (owner 2026-11-10; a Reddit user with Recomp 0.3.7 + 1.4.3). Linux: CI smoke test only |
