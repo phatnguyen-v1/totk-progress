@@ -44,6 +44,16 @@ fully upgraded), All.
 yet as a plain **?**: no name, no chest contents, no Korok puzzle. Things you've found keep their
 icons. All the **?** markers share one *Undiscovered* filter, so the filters can't give away what each one is.
 
+**Place names** show as you zoom in (the biggest places first, then Skyview Towers, shrines and Lightroots,
+then smaller places), on the layer you're looking at (sky, surface or Depths), hide where they would overlap, and can be
+turned off in the legend. Where markers sit on top of each other (a cave and its Bubbul frog, a chest on a
+Korok's rock), a click opens one list of all of them.
+
+**Mini map:** in the app window, the mini map button (bottom right of the map, next to the phone button) turns
+the window into a small map that stays on top of the game (bottom right of the screen, 360×360; move and resize
+it, and it keeps its place). It centres on where Link last saved and switches to his layer. ⤢ or Esc goes back to
+the full window.
+
 It re-reads the save every few seconds, so the map updates on its own whenever the game saves.
 It only ever reads your game and save files; it never writes to them.
 
