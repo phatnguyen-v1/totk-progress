@@ -2,11 +2,12 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
-## Status (2026-11-13)
+## Status (2026-12-01)
 
 | | |
 |---|---|
-| Latest release | [v1.8.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.8.0): Outfits tab (every armor piece, upgrades, where to get it), map tiles as image/webp (PR #4) |
+| Next release | v1.9.0: stacked markers, portable mode, place names, mini map (PR #11), armor chests counted from the armor you have (#9). Checked by a browser retest of every step and an in-game test with TotK Recomp (mini map over the game, layer switch on new saves, the owner's save) |
+| Previous release | [v1.8.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.8.0): Outfits tab (every armor piece, upgrades, where to get it), map tiles as image/webp (PR #4) |
 | Release files | `TotKProgressMap.exe` 24.8 MB, SHA-256 `346bd6e7739d98078d9f7a3259d7d618dafbbec85dd0ed674d97bc15f31283c5`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `ae3f7f94bb3d1ba51342af040ab8d69b0dc56786fd54d0d06629039bef5d17ca` |
 | VirusTotal | v1.8.0 not scanned yet. v1.6.0 exe: 2 of 71 (Bkav Pro, SecureAge), every major engine clean |
 | Release check | CI: both builds, Linux start-up smoke test. From source against the owner's save: upgrade from v1.7.0 data, Outfits tab, filters, Show on map on the surface and in the Depths. Not yet checked against a save with upgraded armor (the owner's saves are early) |
@@ -173,6 +174,15 @@ Map UI icons live in `UI/LayoutArchive/Common.Product.110.Nin_NX_NVN.blarc.zs` (
 `timg/__Combined.bntx` (1,231 textures). Texture name at `BRTI+0x60` (pointer to u16 length + text).
 Formats seen: `0x2d06` ASTC 4x4 sRGB (`^w` white glyphs), `0x1d01` BC4 (`^s` masks, value = coverage),
 plus BC5/BC1/BC3/BC7; `maptiles.decode_texture` handles all of them.
+
+## v1.9.0 (2026-12-01): stacked markers, portable mode, place names, mini map
+
+- Armor chests count as opened once Link has their armor (`IsGet.<armor>`): some saves miss opened armor
+  chests from the GUID list (#9, PR #10).
+- From botw-progress's open issues (PR #11; details in "Plan: features shared with botw-progress" above):
+  stacked markers (with qualifiers for look-alike rows), portable mode (`portable.txt`), place names per layer
+  (DATA_VERSION 7), and the mini map (centres on the save position and switches layer; F1 fix: an Alt tap no
+  longer freezes it). `setup.portable` and `stack.height` in every language.
 
 ## v1.8.0 (released 2026-11-13): Outfits tab, map tiles as image/webp
 
