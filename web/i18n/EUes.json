@@ -113,6 +113,7 @@
   "done.dragon_tear.no": "Sin encontrar",
   "pop.status": "Estado:",
   "stack.title": "{n} cosas aquí",
+  "stack.height": "a {h} m",
   "pop.found": "Encontrado, sin completar",
   "pop.lynel": "Sin seguimiento: los centaleones vuelven tras cada luna de sangre",
   "player.where": "Dónde estabas al guardar por última vez",

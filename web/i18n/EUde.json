@@ -113,6 +113,7 @@
   "done.dragon_tear.no": "Nicht gefunden",
   "pop.status": "Status:",
   "stack.title": "{n} Dinge hier",
+  "stack.height": "in {h} m Höhe",
   "pop.found": "Gefunden, nicht abgeschlossen",
   "pop.lynel": "Nicht erfasst: Leunen kehren nach jedem Blutmond zurück",
   "player.where": "Wo du beim letzten Speichern warst",

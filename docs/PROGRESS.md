@@ -55,6 +55,19 @@ here, and checked in the app before the next one starts.
    WinForms form in system-menu mode, which also stops the WebView2 page; `Ui._menu_guard` (a thread started on
    `shown`) posts `WM_CANCELMODE` when the form is in menu mode but not the foreground window.
 
+Fixes from testing (browser retest, 2026-12-01):
+- Look-alike rows in a stacked list (a cave and its Bubbul frog both "Ulria Grotto South Cave", two chests): a
+  row whose name repeats in the list gets a grey word after it, `stackQualifiers()` (ported from botw-progress
+  `1afc3aa`): the kind when the look-alikes are different kinds (Caves / Bubbul frogs, Quests, Outfits), else the
+  note (`stackNote()`: an armor chest's contents, else "at <height> m"), else "#1", "#2". A ? row (spoiler-free)
+  has no kind and no note, so it only ever says "#1", "#2". Stacks with two identical rows: 174 → 0 of 406
+  (spoiler-free: 392 → 0). `_st.kind` / `_st.note`, `.stack .nq`, `stack.height` in all 12 language files.
+- Translations: `setup.portable` was still English in EUfr ("(mode portable)") and EUnl ("(draagbare versie)").
+  Every key added on this branch is now in all 12 language files; USfr / USes take them from EUfr / EUes.
+- Internal ids shown as names (BotW's DLC shrines): none in TotK. Names in map_data.json that look like ids
+  (`Dungeon\d+`, `Obj_`, `Enemy_`, `Npc_`, `Item_`, ... or equal to the internal name / actor / drop): 0 of
+  3368 in USen, EUfr, EUde and JPja. No `build_mapdata.py` change, `DATA_VERSION` stays 7.
+
 Already here: Korok puzzle types (`HIDE_TYPES`). Not needed: BotW's voice notes (#4); TotK's memories are the
 Dragon's Tears layer.
 

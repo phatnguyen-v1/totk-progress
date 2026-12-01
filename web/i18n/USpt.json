@@ -113,6 +113,7 @@
   "done.dragon_tear.no": "Não encontrada",
   "pop.status": "Status:",
   "stack.title": "{n} coisas aqui",
+  "stack.height": "a {h} m",
   "pop.found": "Encontrado, não concluído",
   "pop.lynel": "Não acompanhado: os centaleões voltam após cada lua de sangue",
   "player.where": "Onde você estava no último jogo salvo",
