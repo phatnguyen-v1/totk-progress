@@ -136,13 +136,14 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
                     tear_areas[name] = (names.get(name) or f"Dragon's Tear {int(name[-2:])}" if name[-2:].isdigit() else display,
                                         trans[0])
                 elif PLACE_CATEGORIES.match(cat):
+                    # kind: the LocationArea category, for the zoom its name shows from (web/app.js LABEL_TIER)
                     data['locations'].append({'display_name': display, 'completion_hash': mmh3(f'IsVisitLocation.{name}'),
-                                              'position': pos(trans[0])})
+                                              'position': pos(trans[0]), 'kind': cat})
         # device dispensers count as places on the map too
         rb = gamefiles.byml(rf.read(f'Banc/{field}/RecycleBox/{field}.recyclebox.byml.zs')) or {}
         for iid, e in rb.items():
             data['locations'].append({'display_name': 'Device Dispenser', 'completion_hash': mmh3(f'RecycleBoxData.{iid}.IsVisit'),
-                                      'position': pos(e['Trans'])})
+                                      'position': pos(e['Trans']), 'kind': 'Dispenser'})
 
     # ---- Korok seeds and Korok friends
     log('Reading Koroks…')
@@ -259,7 +260,8 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
     for loc, t in sorted(markers.items()):
         flag = mmh3(f'IsVisitLocation.{loc}')
         if flag in bool_flags and flag not in shown:
-            data['locations'].append({'display_name': names.get(loc, loc), 'completion_hash': flag, 'position': pos(t)})
+            data['locations'].append({'display_name': names.get(loc, loc), 'completion_hash': flag, 'position': pos(t),
+                                      'kind': 'Marker'})
 
     # Dragon Tears: the tear actor inside each geoglyph (memory watched = Complete_DragonTearsNN)
     for name, (display, t) in sorted(tear_areas.items()):

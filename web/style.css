@@ -64,6 +64,8 @@ select, input[type=search] {
 .check.mystery { padding: 6px 8px 2px; }
 .unk-ico { width: 22px; height: 22px; border-radius: 50%; background: #3a3f46; border: 1.5px solid #c9c2ae; color: #f1ead6;
   font-weight: 800; font-size: 13px; line-height: 19px; text-align: center; justify-self: center; }
+.names-ico { width: 24px; height: 22px; display: grid; place-items: center; font: 700 13px/1 Georgia, serif; color: #f6efdc;
+  text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .mystery-note { color: var(--muted); font-size: 11.5px; margin: 2px 8px 0; line-height: 1.4; }
 
 .update { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px;
@@ -103,25 +105,25 @@ select, input[type=search] {
 
 /* markers */
 #map { --s: 1; }
-/* No per-marker animation or CSS filters: with ~1,800 markers a scale transition on every zoom plus a
-   drop-shadow/grayscale filter on each made zooming drop to ~11 fps (28 fps without them). The game icons
-   carry their own dark outline, and done markers are faded and get a ✓ badge. */
+/* The collectible markers are drawn on a canvas (IconMarker in app.js), done ones faded with a ✓ badge, found
+   shrines with a …; only Link's marker is an HTML .mk now. */
 .mk img { width: 100%; height: 100%; display: block; transform: scale(var(--s)); }
 .mk:hover img { transform: scale(calc(var(--s) * 1.35)); }
-.mk.done img { opacity: .5; }
-.mk.done::after {
-  content: "✓"; position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px;
-  font-size: 9px; line-height: 12px; text-align: center; border-radius: 50%;
-  background: var(--done); color: #0b1a0b; font-weight: 700;
+/* place names (renderLabels in app.js): centred just under where the marker sits, which grows with --s; a dark halo
+   keeps them readable on light snow and sand as well as on dark forest and the Depths. Each tier shows from its own zoom on. */
+.leaflet-labels-pane, .place { pointer-events: none !important; }
+.place { display: none; }
+#map.lt1 .place.t1, #map.lt2 .place.t2, #map.lt3 .place.t3, #map.lt4 .place.t4 { display: block; }
+#map .place.hid { display: none !important; }   /* overlaps a bigger name at this zoom (declutterLabels) */
+.place span {
+  position: absolute; left: 0; top: calc(11px * var(--s) + 1px); transform: translateX(-50%);
+  white-space: nowrap; color: #f6efdc; font-weight: 600; letter-spacing: .01em;
+  font-size: calc(9px + 2px * var(--s)); line-height: 1.15;
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px rgba(0, 0, 0, .9);
 }
-/* shrine found (door opened / entered) but not finished */
-.mk.found::after {
-  content: "…"; position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px;
-  font-size: 10px; line-height: 8px; text-align: center; border-radius: 50%;
-  background: #6fd3c2; color: #0b1a0b; font-weight: 700;
-}
-.loc-label { color: #fff; font-size: 11px; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 2px #000;
-  pointer-events: none; transform: translate(-50%, -50%); width: auto !important; height: auto !important; }
+.place.t1 span { font-size: calc(11px + 3px * var(--s)); font-weight: 700; color: #fff6dd; letter-spacing: .03em; }
+.place.t2 span { font-size: calc(10px + 2px * var(--s)); }
+.place.t4 span { color: #e2dccb; font-weight: 500; }
 
 .leaflet-container { font: inherit; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
@@ -132,6 +134,31 @@ select, input[type=search] {
 .pop .st.yes { color: var(--done); }
 .pop .st.no { color: #ff9f8a; }
 .pop .st.found { color: #6fd3c2; }
+/* several markers in one spot: one list, a row each (see stackClick in app.js) */
+.stack h3 { margin-bottom: 6px; }
+.stack details { border-top: 1px solid var(--line); }
+.stack summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 5px 2px; cursor: pointer; border-radius: 6px; }
+.stack summary::-webkit-details-marker { display: none; }
+.stack summary:hover, .stack details[open] summary { background: var(--panel-2); }
+.stack .si { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
+.stack .si img { width: 22px; height: 22px; }
+.stack .nq { color: var(--muted); font-weight: 400; }
+.stack .si b { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.stack .si .unk { background: #3a3f46; border: 1.5px solid #c9c2ae; color: #f1ead6; }
+.stack .si .q { background: radial-gradient(circle, #ffe9a8 0 30%, #e3c27a 31% 55%, rgba(227,194,122,.25) 56%); }
+.stack .si .s { background: #7fb8ff; color: #0b1520; border-radius: 50% 50% 50% 3px; }
+.stack .si .s.approx { background: #a9c9ee; }
+.stack .si .o { background: #c9a6f0; color: #1a0f26; border-radius: 50% 50% 50% 3px; }
+.stack .nm { flex: 1; min-width: 0; font-size: 13px; }
+.stack .sd { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-right: 4px; }
+.stack .sd.yes { background: var(--done); }
+.stack .sd.no { background: #ff9f8a; }
+.stack .sd.found { background: #6fd3c2; }
+.stack .sb { padding: 2px 4px 8px 32px; }
+/* !important: Leaflet puts an inline outline-style: none on the marker that was just clicked */
+.leaflet-marker-icon.stack-hl { outline: 2px solid #fff !important; outline-offset: 2px; border-radius: 50%; }
+.mk.stack-hl img { transform: scale(calc(var(--s) * 1.35)); }
+.mk.player.stack-hl img { transform: scale(1.2); }
 .leaflet-control-zoom a { background: var(--panel) !important; color: var(--text) !important; border-color: var(--line) !important; }
 
 /* settings / setup */
@@ -281,6 +308,20 @@ body.tab-quests .view-map, body.tab-outfits .view-map { display: none !important
 .share-pop code { font-size: 14px; user-select: all; }
 .share-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; }
 .share-foot .btn { white-space: nowrap; flex: none; }
+.mini-btn { bottom: 74px; }
+
+/* mini map (app window only, setMini in app.js): a small window on top of the game with just the map, Link and
+   the zoom buttons, and a button back to the full window. No layer buttons: it goes to the layer Link is on. */
+body.mini #panel, body.mini #layers, body.mini .share-btn, body.mini .share-pop, body.mini .panel-toggle,
+body.mini .panel-scrim, body.mini .leaflet-control-attribution { display: none !important; }
+body.mini { display: block; }
+body.mini #main { position: fixed; inset: 0; }
+body.mini .leaflet-control-zoom { display: block; }   /* hidden at phone width otherwise */
+.mini-back { display: none; position: absolute; z-index: 900; top: 10px; right: 10px; width: 34px; height: 34px;
+  border-radius: 8px; place-items: center; background: rgba(18,22,26,.9); color: var(--text); border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0,0,0,.45); cursor: pointer; }
+.mini-back:hover { border-color: var(--accent); color: var(--accent); }
+body.mini .mini-back { display: grid; }
 .setup .lang-sel { width: 100%; max-width: 340px; margin-bottom: 6px; }
 
 /* outfits */

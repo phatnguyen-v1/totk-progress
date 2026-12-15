@@ -2,12 +2,13 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
-## Status (2026-11-13)
+## Status (2026-12-02)
 
 | | |
 |---|---|
-| Latest release | [v1.8.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.8.0): Outfits tab (every armor piece, upgrades, where to get it), map tiles as image/webp (PR #4) |
-| Release files | `TotKProgressMap.exe` 24.8 MB, SHA-256 `346bd6e7739d98078d9f7a3259d7d618dafbbec85dd0ed674d97bc15f31283c5`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `ae3f7f94bb3d1ba51342af040ab8d69b0dc56786fd54d0d06629039bef5d17ca` |
+| Latest release | [v1.9.1](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.1) (PR #12), faster map: the collectible markers are drawn on one canvas instead of ~2,700 HTML elements. Browser test with every category on, surface: pan/zoom 144 fps (screen limit), slowest frame 14 ms, was ~83 fps with 1 frame in 20 over 42 ms and stutters to ~100 ms; a full marker redraw 14 ms, was 109 ms |
+| Previous release | [v1.9.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.0): stacked markers, portable mode, place names, mini map (PR #11), armor chests counted from the armor you have (#9). Checked by a browser retest of every step and an in-game test with TotK Recomp (mini map over the game, layer switch on new saves, the owner's save) |
+| Release files | v1.9.1: `TotKProgressMap.exe` 24.8 MB, SHA-256 `45fae8e5058dc5a9db6f525894685e8f7e2861c12e23b883aa04f002816c64d2`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `30e3d9588961425b31f5c401394b9c119525510cf78659b5d6344cd7712e124f`. Both built by CI (Linux start-up smoke test passed); the exe starts and reports 1.9.1 |
 | VirusTotal | v1.8.0 not scanned yet. v1.6.0 exe: 2 of 71 (Bkav Pro, SecureAge), every major engine clean |
 | Release check | CI: both builds, Linux start-up smoke test. From source against the owner's save: upgrade from v1.7.0 data, Outfits tab, filters, Show on map on the surface and in the Depths. Not yet checked against a save with upgraded armor (the owner's saves are early) |
 | Tested on | TotK Recomp v0.3.13 with game 1.2.1, English (USen), saves on `F:`; game 1.4.3 (owner 2026-11-10; a Reddit user with Recomp 0.3.7 + 1.4.3). Linux: CI smoke test only |
@@ -19,6 +20,57 @@ Where the project stands, what was learned along the way, and what's next. Updat
 3. The interface translations are drafts: corrections from native speakers welcome (`web/i18n/<code>.json`).
 4. Later: Hyrule Compendium; BotW (issue #2) is now its own app, [botw-progress](https://github.com/phatnguyen-v1/botw-progress) (v0.1.0, 2026-11-11); SignPath code signing
    once the project is more established.
+
+### Plan: features shared with botw-progress (one PR, one commit per step)
+The issues raised on botw-progress (its draft PR #7) apply here too. Each step is done there first, then ported
+here, and checked in the app before the next one starts.
+1. **Stacked markers**: markers on top of each other (a chest on a Korok's rock, a quest next to a shrine) can't
+   all be clicked. A click gathers every marker within ~16 px (map, quest and outfit markers): one alone opens its
+   own popup, several open one list with a row each that expands to the details, and the hovered or open row
+   lights up its marker. Ported from botw-progress `web/app.js` (`stackable()` / `stackClick()`), `.stack` styles,
+   `stack.title` in every `web/i18n/*.json`.
+2. **Portable mode** (botw-progress #6): a `portable.txt` next to the exe makes `paths.DATA` the exe's folder.
+3. **Place names on the map** (botw-progress #3): place, shrine, lightroot and Skyview Tower names as text under
+   their spot, only on their own layer (sky / surface / depths), in tiers by zoom: towns, temples and sky
+   archipelagos (`City`, `Dungeon`, `SkyArchipelago`) from -0.75; stables, `SpotBig*` (Great Plateau, the Depths'
+   mines and groves) and Skyview Towers from 0.5; shrines, lightroots and `SpotMiddle*` from 1.5; Bargainer
+   Statues and Forge Constructs from 2.5; Device Dispensers (all the same name) never; the whole-map view has
+   none. `build_mapdata` gives each location its `kind` (the LocationArea category; `DATA_VERSION` 7).
+   `renderLabels()`: non-interactive markers in their own pane under the marker pane, plus `declutterLabels()`
+   (a name overlapping a bigger one at that zoom is left out, e.g. Lookout Landing's tower and shelter).
+   "Place names" in the legend (key `names` in the `off` / `known` prefs, on by default); in spoiler-free mode
+   only places visited or found are named. `legend.names` in every `web/i18n/*.json`.
+4. **Mini map** (botw-progress #5): in the app window only (`?app=1`), a round button above the phone button
+   shrinks the window to 360×360 in the bottom right corner of its screen's work area (above the taskbar), on top
+   of the game, with only the map, Link and the zoom buttons (`body.mini`). `POST /api/window {mode: 'mini'|'normal'}`
+   → `Ui.set_view` (pywebview `resize` / `move` / `on_top`; the WinForms form's `MinimumSize` goes from 760×520 to
+   240×240 through `window.native`, since pywebview 6 can't change `min_size` once open; screens from WinForms
+   `Screen.WorkingArea`, else `webview.screens`). It centres on Link's save position and goes to his layer (no
+   layer buttons in it); each new save moves it to him again, unless the map was dragged in the last 5 s. Live
+   following comes with the live position (`feature/live-position`). Back with the ⤢ button at the top right (or a
+   double-click on it) or Esc: the normal size, place and maximized state come back and on-top goes off. The mini
+   window's place and size (moved or resized by the user) are kept in the `ui` prefs as `mini` (written by the
+   server when going back or closing; a kept place no longer on any screen falls back to the corner). Closing in
+   mini mode quits as before. Browser and Linux builds: button hidden.
+   Fix F1 (in-game test: mini froze over the game until clicked): an Alt tap reaching the window left the
+   WinForms form in system-menu mode, which also stops the WebView2 page; `Ui._menu_guard` (a thread started on
+   `shown`) posts `WM_CANCELMODE` when the form is in menu mode but not the foreground window.
+
+Fixes from testing (browser retest, 2026-12-01):
+- Look-alike rows in a stacked list (a cave and its Bubbul frog both "Ulria Grotto South Cave", two chests): a
+  row whose name repeats in the list gets a grey word after it, `stackQualifiers()` (ported from botw-progress
+  `1afc3aa`): the kind when the look-alikes are different kinds (Caves / Bubbul frogs, Quests, Outfits), else the
+  note (`stackNote()`: an armor chest's contents, else "at <height> m"), else "#1", "#2". A ? row (spoiler-free)
+  has no kind and no note, so it only ever says "#1", "#2". Stacks with two identical rows: 174 → 0 of 406
+  (spoiler-free: 392 → 0). `_st.kind` / `_st.note`, `.stack .nq`, `stack.height` in all 12 language files.
+- Translations: `setup.portable` was still English in EUfr ("(mode portable)") and EUnl ("(draagbare versie)").
+  Every key added on this branch is now in all 12 language files; USfr / USes take them from EUfr / EUes.
+- Internal ids shown as names (BotW's DLC shrines): none in TotK. Names in map_data.json that look like ids
+  (`Dungeon\d+`, `Obj_`, `Enemy_`, `Npc_`, `Item_`, ... or equal to the internal name / actor / drop): 0 of
+  3368 in USen, EUfr, EUde and JPja. No `build_mapdata.py` change, `DATA_VERSION` stays 7.
+
+Already here: Korok puzzle types (`HIDE_TYPES`). Not needed: BotW's voice notes (#4); TotK's memories are the
+Dragon's Tears layer.
 
 ## Done
 
@@ -122,6 +174,15 @@ Map UI icons live in `UI/LayoutArchive/Common.Product.110.Nin_NX_NVN.blarc.zs` (
 `timg/__Combined.bntx` (1,231 textures). Texture name at `BRTI+0x60` (pointer to u16 length + text).
 Formats seen: `0x2d06` ASTC 4x4 sRGB (`^w` white glyphs), `0x1d01` BC4 (`^s` masks, value = coverage),
 plus BC5/BC1/BC3/BC7; `maptiles.decode_texture` handles all of them.
+
+## v1.9.0 (2026-12-01): stacked markers, portable mode, place names, mini map
+
+- Armor chests count as opened once Link has their armor (`IsGet.<armor>`): some saves miss opened armor
+  chests from the GUID list (#9, PR #10).
+- From botw-progress's open issues (PR #11; details in "Plan: features shared with botw-progress" above):
+  stacked markers (with qualifiers for look-alike rows), portable mode (`portable.txt`), place names per layer
+  (DATA_VERSION 7), and the mini map (centres on the save position and switches layer; F1 fix: an Alt tap no
+  longer freezes it). `setup.portable` and `stack.height` in every language.
 
 ## v1.8.0 (released 2026-11-13): Outfits tab, map tiles as image/webp
 

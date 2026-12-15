@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlparse
 
 import gamelang
 import savefile
-from paths import APP_NAME, ASSETS, CONFIG, DATA, FROZEN, GAME_EXE, LOG, VERSION, WEB, WINDOWS
+from paths import APP_NAME, ASSETS, CONFIG, DATA, FROZEN, GAME_EXE, LOG, PORTABLE, PORTABLE_NOTE, VERSION, WEB, WINDOWS
 
 APP_ID = 'totk-progress-map'
 # The types of the files the page loads, fixed here instead of guessed: mimetypes asks the Windows registry,
@@ -40,7 +40,7 @@ CONTENT_TYPES = {
     '.jpg': 'image/jpeg', '.ico': 'image/x-icon',
 }
 # Bump when build_mapdata's output changes: existing installs then rebuild the map data (not the tiles).
-DATA_VERSION = 6   # 6: outfits.json (and the armor chests say what they hold)
+DATA_VERSION = 7   # 6: outfits.json (and the armor chests say what they hold), 7: location kinds (place names)
 
 
 def have_assets():
@@ -139,9 +139,191 @@ class Ui:
             w.restore()
             w.show()
             w.on_top = True
-            w.on_top = False
+            w.on_top = cls.view == 'mini'   # the mini map stays on top
         except Exception:
             traceback.print_exc()
+
+    # Mini map (/api/window): a small window in a corner of the screen that stays on top of the game, with only
+    # the map following Link. The normal window keeps its size and place to go back to; the mini one's are kept
+    # in the ui prefs (key 'mini', written here, never by the page) for next time.
+    MIN_SIZE = (760, 520)    # the normal window: side panel and map
+    MINI_SIZE = (360, 360)
+    MINI_MIN = (240, 240)    # below this the zoom buttons and the way back no longer fit
+    MINI_MARGIN = 16
+    view = 'normal'
+    normal = None            # (x, y, width, height, maximized) before going mini
+    state = None
+
+    @classmethod
+    def set_view(cls, view, state):
+        w = cls.window
+        if not w:
+            raise ValueError('only in the app window')
+        if view not in ('mini', 'normal'):
+            raise ValueError('mode must be mini or normal')
+        cls.state = state
+        if view == cls.view:
+            return view
+        if view == 'mini':
+            maxed = cls._maximized()
+            if maxed:
+                w.restore()
+            cls.normal = (w.x, w.y, w.width, w.height, maxed)
+            x, y, width, height = cls._mini_rect((state.cfg.get('ui') or {}).get('mini'))
+            cls._set_min_size(cls.MINI_MIN)
+            w.resize(width, height)
+            w.move(x, y)
+            w.on_top = True
+        else:
+            cls.save_mini()
+            w.on_top = False
+            cls._set_min_size(cls.MIN_SIZE)
+            x, y, width, height, maxed = cls.normal or (None, None, 1400, 900, False)
+            w.resize(max(width, cls.MIN_SIZE[0]), max(height, cls.MIN_SIZE[1]))
+            if x is not None:
+                w.move(x, y)
+            if maxed:
+                w.maximize()
+        cls.view = view
+        return view
+
+    @classmethod
+    def save_mini(cls):
+        """Keep where the mini window is now (the user may have moved or resized it) for next time."""
+        if cls.view != 'mini' or not (cls.window and cls.state):
+            return
+        try:
+            w = cls.window
+            cls.state.set_ui('mini', {'x': w.x, 'y': w.y, 'w': w.width, 'h': w.height})
+        except Exception:
+            traceback.print_exc()
+
+    @classmethod
+    def _mini_rect(cls, saved):
+        """The kept mini window while it's still on a screen (a monitor may be gone since), else the default size
+        in the bottom right corner of the screen the window is on, above the taskbar."""
+        areas = cls._work_areas()
+        if isinstance(saved, dict) and all(isinstance(saved.get(k), int) for k in ('x', 'y', 'w', 'h')):
+            x, y = saved['x'], saved['y']
+            width, height = max(saved['w'], cls.MINI_MIN[0]), max(saved['h'], cls.MINI_MIN[1])
+            # its title bar must be on a screen, so it can still be dragged
+            if any(ax <= x + width // 2 < ax + aw and ay <= y + 10 < ay + ah for ax, ay, aw, ah in areas):
+                return x, y, width, height
+        ax, ay, aw, ah = cls._area_of_window(areas)
+        width, height = min(cls.MINI_SIZE[0], aw), min(cls.MINI_SIZE[1], ah)
+        return ax + aw - width - cls.MINI_MARGIN, ay + ah - height - cls.MINI_MARGIN, width, height
+
+    @classmethod
+    def _area_of_window(cls, areas):
+        w = cls.window
+        try:
+            cx, cy = w.x + w.width // 2, w.y + w.height // 2
+            for a in areas:
+                if a[0] <= cx < a[0] + a[2] and a[1] <= cy < a[1] + a[3]:
+                    return a
+        except Exception:
+            traceback.print_exc()
+        return areas[0]
+
+    @classmethod
+    def _work_areas(cls):
+        """Each screen's usable part (without the taskbar), in the units of window.move and window.x. Windows:
+        WinForms' Screen.WorkingArea (pywebview's window is a WinForms form; scaled like pywebview's own move);
+        elsewhere pywebview's screens, less room for a panel at the bottom."""
+        form = getattr(cls.window, 'native', None)
+        if WINDOWS and form is not None:
+            try:
+                from System.Windows.Forms import Screen
+                k = form._scale or 1
+                return [(int(a.X / k), int(a.Y / k), int(a.Width / k), int(a.Height / k))
+                        for a in (sc.WorkingArea for sc in Screen.AllScreens)]
+            except Exception:
+                traceback.print_exc()
+        try:
+            import webview
+            areas = [(sc.x, sc.y, sc.width, sc.height - 48) for sc in webview.screens]
+            if areas:
+                return areas
+        except Exception:
+            traceback.print_exc()
+        return [(0, 0, 1280, 720)]
+
+    @classmethod
+    def _maximized(cls):
+        try:
+            return str(cls.window.native.WindowState) == 'Maximized'
+        except Exception:
+            return False
+
+    @classmethod
+    def _set_min_size(cls, size):
+        """pywebview has no call to change the smallest size once the window is open, and the normal one's is
+        too big for the mini map. On Windows its WinForms form (window.native) has it; elsewhere (GTK or Qt, from
+        source) the mini window can't get smaller than the normal one's minimum."""
+        w = cls.window
+        w.min_size = size
+        form = getattr(w, 'native', None)
+        if not (WINDOWS and form is not None):
+            return
+        try:
+            from System import Action
+            from System.Drawing import Size
+
+            def apply():
+                k = form._scale or 1
+                form.MinimumSize = Size(int(size[0] * k), int(size[1] * k))
+            if form.InvokeRequired:
+                form.Invoke(Action(apply))
+            else:
+                apply()
+        except Exception:
+            traceback.print_exc()
+
+    # An Alt tap that reaches the window (Alt alone, or a tool that taps Alt to bring the game forward) puts the
+    # WinForms form in Windows' system-menu mode, the invisible menu of a window without a menu bar. That mode holds
+    # the mouse capture, and the WebView2 windows inside share this thread's input state, so the whole page stops
+    # (no timers, no /api/slots polling: the mini map freezes over the game) until a click or another Alt ends it.
+    # On a window that isn't in front it never ends by itself, so a thread cancels it there. Alt+Space and the title
+    # bar's menu still work while the window is the active one.
+    MENU_GUARD_S = 0.25
+
+    @classmethod
+    def start_menu_guard(cls):
+        if not WINDOWS:
+            return
+        try:
+            hwnd = cls.window.native.Handle.ToInt64()
+        except Exception:
+            traceback.print_exc()
+            return
+        threading.Thread(target=cls._menu_guard, args=(hwnd,), name='menu-guard', daemon=True).start()
+
+    @classmethod
+    def _menu_guard(cls, hwnd):
+        import ctypes
+        from ctypes import wintypes as W
+
+        class GUITHREADINFO(ctypes.Structure):
+            _fields_ = [('cbSize', W.DWORD), ('flags', W.DWORD), ('hwndActive', W.HWND), ('hwndFocus', W.HWND),
+                        ('hwndCapture', W.HWND), ('hwndMenuOwner', W.HWND), ('hwndMoveSize', W.HWND),
+                        ('hwndCaret', W.HWND), ('rcCaret', W.RECT)]
+        GUI_INMENUMODE, GA_ROOT, WM_CANCELMODE = 0x4, 2, 0x1F
+        user32 = ctypes.WinDLL('user32')
+        user32.GetWindowThreadProcessId.argtypes = (W.HWND, ctypes.c_void_p)
+        user32.GetGUIThreadInfo.argtypes = (W.DWORD, ctypes.POINTER(GUITHREADINFO))
+        user32.GetAncestor.argtypes = (W.HWND, W.UINT)
+        user32.GetAncestor.restype = W.HWND
+        user32.GetForegroundWindow.restype = W.HWND
+        user32.IsWindow.argtypes = (W.HWND,)
+        user32.PostMessageW.argtypes = (W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+        tid = user32.GetWindowThreadProcessId(hwnd, None)
+        info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+        while user32.IsWindow(hwnd):
+            if user32.GetGUIThreadInfo(tid, ctypes.byref(info)) and info.flags & GUI_INMENUMODE:
+                fg = user32.GetForegroundWindow()
+                if not fg or user32.GetAncestor(fg, GA_ROOT) != hwnd:
+                    user32.PostMessageW(info.hwndMenuOwner or hwnd, WM_CANCELMODE, 0, 0)
+            time.sleep(cls.MENU_GUARD_S)
 
     @classmethod
     def quit(cls, server):
@@ -467,7 +649,7 @@ class State:
     def setup_status(self, with_candidates=False):
         st = {
             'version': VERSION, 'ready': self.ready(), 'install': self.install,
-            'save_override': self.save_override, 'data_dir': str(DATA),
+            'save_override': self.save_override, 'data_dir': str(DATA), 'portable': PORTABLE,
             'game_exe': GAME_EXE, 'platform': 'windows' if WINDOWS else sys.platform,
             'assets': {'map': have_assets(), 'quests': self.quests is not None, 'outfits': self.outfits is not None},
             'job': dict(self.job),
@@ -551,6 +733,14 @@ class State:
             self.cfg['ui'] = ui
             save_config(self.cfg)
         return ui
+
+    def set_ui(self, key, value):
+        """A ui pref the server itself keeps (where the mini map window was), next to the page's own."""
+        with self.lock:
+            ui = dict(self.cfg.get('ui') or {})
+            ui[key] = value
+            self.cfg['ui'] = ui
+            save_config(self.cfg)
 
     def needs_icons(self):
         """Game files available but no icons yet, or icons from an older icon set."""
@@ -896,6 +1086,8 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json(Updates.status(state))
                 elif p == '/api/prefs':
                     self.send_json(state.cfg.get('ui') or {})
+                elif p == '/api/window':   # mini map or normal (only in the app window)
+                    self.send_json({'view': Ui.view, 'window': Ui.window is not None})
                 elif p == '/api/setup':
                     self.send_json(state.setup_status(with_candidates=q.get('scan', ['0'])[0] == '1'))
                 elif p in ('/api/slots', '/api/progress') and not state.ready():
@@ -978,6 +1170,8 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json(state.set_control_port(body.get('port')))
                 elif p == '/api/lang':
                     self.send_json({'ok': True, 'lang': state.set_lang(body.get('lang', 'auto'))})
+                elif p == '/api/window':
+                    self.send_json({'ok': True, 'view': Ui.set_view(body.get('mode'), state)})
                 elif p == '/api/focus':
                     Ui.focus()
                     self.send_json({'ok': True, 'mode': Ui.mode})
@@ -1116,7 +1310,9 @@ def main():
         print('No free port found.')
         return
     url = f'http://{browse_host}:{port}/'
-    print(f'Data folder: {DATA}')
+    if PORTABLE_NOTE:
+        print(PORTABLE_NOTE)
+    print(f'Data folder: {DATA}' + (' (portable)' if PORTABLE else ''))
     print(f'Install: {(state.install or {}).get("path")}  ready={state.ready()}')
     if state.ready() and state.needs_game_build():
         print('Map not built from the game files yet: updating in the background')
@@ -1164,7 +1360,9 @@ def run_window(srv, url):
     try:
         webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True
         Ui.window = webview.create_window('TotK Progress Map', url + '?app=1', width=1400, height=900,
-                                          min_size=(760, 520), background_color='#14181d', text_select=True)
+                                          min_size=Ui.MIN_SIZE, background_color='#14181d', text_select=True)
+        Ui.window.events.closing += Ui.save_mini   # closed while mini: keep its place for next time
+        Ui.window.events.shown += Ui.start_menu_guard
         Ui.mode = 'window'
         webview.start(gui='edgechromium' if WINDOWS else None, private_mode=False, storage_path=str(DATA / 'webview'))
     except Exception:
