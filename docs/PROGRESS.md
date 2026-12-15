@@ -74,6 +74,23 @@ Dragon's Tears layer.
 
 ## Done
 
+### Not released yet: names and hints (issue #15, branch `feature/issue-15`)
+Plan: [PLAN-issue-15.md](PLAN-issue-15.md). `DATA_VERSION` 8. Tests on made-up data: `python -m pytest tests`.
+
+**Area names** (`build_mapdata.area_names` -> `area_names` in map_data.json, 426 names with 522 labels): text only, not in
+`DATA_KEYS` and `savefile.CATEGORIES`, so nothing counts them.
+- Source: the `LocationArea` categories `District` (8 regions and their 8 skies) and `SpotSmall*` (410: lakes, mountains,
+  woods, ruins). It's an index of the placed `LocationMarker` actors: `InstanceID`, `Trans` and `TargetZoomLevel` are
+  parallel lists, the same data as the actors' `IsTargetZoomLevel*`. Left out: the 29 shops, labels without text, and the
+  17 Bargainer Statues and Forge Constructs that are locations already. The Depths have no others.
+- Layer: 481 surface labels have height 0, so the field decides, and height only for the sky (750 and up).
+- Several labels per name: one with an empty `TargetZoomLevel` is for every zoom, `Nearest` ones are added (or moved a
+  little) on the game's closest zoom, e.g. along a river. Here: regions below zoom 0.5, small spots from 2, `Nearest`
+  from 3 (`areaZoom` in app.js). Only the labels of the current zoom are in the page.
+- Visited: every name has an `IsVisitLocation.<name>` flag, but the game sets it through placed `LocationArea` actors, and
+  only 4 of the 426 have one (cities, caves and the bigger spots all do). So spoiler-free mode, which names only visited
+  places, shows practically none of them.
+
 ### v1.0: progress map (2026-11-09)
 - `savefile.py` reads `progress.sav`: (u32 hash, u32 value) table from 0x28 to `MetaData.SaveTypeHash`
   (0xa3db7114), then a u64 GUID array. Collectibles are done when their flag is set (shrines and Korok

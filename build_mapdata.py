@@ -3,7 +3,7 @@
     python build_mapdata.py [--romfs <TotK Recomp install>\\romfs] [--lang USen]
 
 Everything comes from the game's own indexes and placement data:
-- Banc/<Field>/LocationArea: shrines, lightroots, caves (+ Bubbul frogs), wells, chasms, named places
+- Banc/<Field>/LocationArea: shrines, lightroots, caves (+ Bubbul frogs), wells, chasms, named places, area names
 - Banc/MainField/HiddenKorok: Korok seeds and Korok friends (by instance ID); the puzzle type is the Korok
   actor's HideType, routes come from the puzzle actors (flowers, race start blocks, Korok friends' pairs)
 - Banc/<Field>/<section>_Static|Dynamic, Sky, Cave, DeepHole: bosses and Lynels, treasure chests (by what's
@@ -48,12 +48,15 @@ HIDE_TYPES = {
     13: 'Repair the roof', 15: 'Block puzzle', 17: 'Catch the light', 18: 'Touch the target', 19: 'Catch the seed',
     20: 'Pull the plug', 23: 'Through the roof', 24: 'Boulder stand', 25: 'Ring the bell',
 }
-# LocationArea categories shown as named places (the ones discovered by visiting); shops, districts,
-# small spots and towers are left out.
+# LocationArea categories shown as named places (the ones discovered by visiting); shops and towers are left out,
+# districts and small spots are only names on the map (AREA_CATEGORIES).
 # Places that have no LocationArea entry but a map label (LocationMarker actor) and a visit flag:
 # Bargainer Statues, Forge Constructs and the Smithing Construct.
 MARKER_PLACES = re.compile(r'^(DemonStatue_\d+|SmallDemonStatue|SmeltShopGolem_\d+|ForgeShopGolem)$')
 PLACE_CATEGORIES = re.compile(r'^(City|Dungeon|SkyArchipelago|Stable|SpotBig.*|SpotMiddle\w+)$')
+# The rest of the game map's names: the regions, and the lakes, mountains, woods and ruins that show close in. Text on
+# the map, nothing to collect (area_names).
+AREA_CATEGORIES = re.compile(r'^(District|SpotSmall(\w+))$')
 DATA_KEYS = ['shrines', 'lightroots', 'hidden_koroks', 'carry_koroks', 'bubbuls', 'locations', 'caves', 'wells', 'chasms',
              'skyview_towers', 'great_fairies', 'hinoxes', 'taluses', 'moldugas', 'flux_constructs', 'froxes', 'gleeoks',
              'lynels', 'old_maps', 'sages_wills', 'addison_signposts', 'schema_stones', 'yiga_schematics', 'dragon_tears',
@@ -69,6 +72,32 @@ def basename(path):
 
 def pos(t):
     return {'x': round(t[0], 2), 'y': round(t[1], 2), 'z': round(t[2], 2)}
+
+
+def area_names(location_areas, names, taken=()):
+    """[{name, kind, layer, visit, labels}]: the game map's names that aren't places of their own, one entry per
+    location. `location_areas`: {field: LocationArea}; `names`: {location: text}; `taken`: visit flags that already
+    have a marker (Bargainer Statues, Forge Constructs). A location can have several labels (a long river), each
+    {x, z, zoom}: `zoom` is the game's TargetZoomLevel, the zoom levels that label is for, '' for all of them.
+    The surface labels all have height 0, so the layer comes from the field, and only the sky from the height. The game has a visit flag for every
+    one of them, but sets it only where a LocationArea actor is placed (4 of the 426)."""
+    out = []
+    for field, areas in location_areas.items():
+        for cat, entries in areas.items():
+            m = AREA_CATEGORIES.match(cat)
+            if not m:
+                continue
+            for e in entries or []:
+                loc, trans = basename(e['LocationName']), e.get('Trans') or []
+                visit = mmh3(f'IsVisitLocation.{loc}')
+                if not names.get(loc) or not trans or visit in taken:
+                    continue
+                zooms = e.get('TargetZoomLevel') or []
+                out.append({'name': names[loc], 'kind': (m[2] or 'District').lower(), 'visit': visit,
+                            'layer': 'depths' if field == 'MinusField' else 'sky' if trans[0][1] >= 750 else 'surface',
+                            'labels': [{'x': round(t[0], 2), 'z': round(t[2], 2), 'zoom': zooms[i] if i < len(zooms) else ''}
+                                       for i, t in enumerate(trans)]})
+    return out
 
 
 def build(romfs, out=OUT, lang='USen', log=print, placed=None):
@@ -100,9 +129,10 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
 
     # ---- places, from the game's location index
     log('Reading the location index…')
-    places, tear_areas = {}, {}
+    places, tear_areas, location_areas = {}, {}, {}
     for field in ('MainField', 'MinusField'):
         la = gamefiles.byml(rf.read(f'Banc/{field}/LocationArea/{field}.locationarea.byml.zs')) or {}
+        location_areas[field] = la
         for cat, entries in la.items():
             for e in entries or []:
                 name = basename(e['LocationName'])
@@ -283,9 +313,12 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
             data['schema_stones'].append({'completion_hash': mmh3(f'ReadyMadeAutoBuilderDraft.{draft}.IsOwned'),
                                           'display_name': drafts.get(f'{draft}_Name', draft), 'position': pos(places[site])})
 
-    write(data, out)
     counts = {k: len(v) for k, v in data.items()}
     log(f'map data: {counts}')
+    # not in DATA_KEYS: names only, never counted
+    data['area_names'] = area_names(location_areas, names, {o['completion_hash'] for o in data['locations']})
+    log(f"area names: {len(data['area_names'])}")
+    write(data, out)
     return counts
 
 
