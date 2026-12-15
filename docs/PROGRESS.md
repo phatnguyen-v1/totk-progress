@@ -110,7 +110,8 @@ the thing isn't done, never on a spoiler-free ?. 528 of the 1,347 chests have on
 - Hinox weapons (66 of 69): `DAC_ElementActorName_0..2`. The others: one with a shrine crystal and two in forced fights.
 - Speed, all categories on (median, v1.9.1 -> now): a pan step 1.4-8.1 -> 1.7-8.3 ms, a zoom step 10 -> 19 ms when it
   crosses the zoom where the ~400 small area names come or go.
-- Not checked in the game yet: 10 of each kind.
+- In the game (owner, 2026-12-16): every hint tried matched. Suggested for it: 5 chests near Lookout Landing (2 buried,
+  1 locked by enemies, 1 under a cage, 1 on a cart). The other kinds are only checked against the game files.
 
 ### v1.0: progress map (2026-11-09)
 - `savefile.py` reads `progress.sav`: (u32 hash, u32 value) table from 0x28 to `MetaData.SaveTypeHash`
