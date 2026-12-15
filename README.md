@@ -46,8 +46,13 @@ icons. All the **?** markers share one *Undiscovered* filter, so the filters can
 
 **Place names** show as you zoom in (the biggest places first, then Skyview Towers, shrines and Lightroots,
 then smaller places), on the layer you're looking at (sky, surface or Depths), hide where they would overlap, and can be
-turned off in the legend. Where markers sit on top of each other (a cave and its Bubbul frog, a chest on a
-Korok's rock), a click opens one list of all of them.
+turned off in the legend. The regions show on the zoomed-out map, and the game map's lakes, rivers, mountains, woods and
+ruins close in, in spoiler-free mode too. Where markers sit on top of each other (a cave and its Bubbul frog, a chest on
+a Korok's rock), a click opens one list of all of them.
+
+**Hints** in the popups of what you still miss: how a chest is hidden (in ice, sludge or sand, buried, hanging from a
+vine, held by a Flux Construct, locked until its enemies are beaten…), the cave or well a chest or shrine is in, the quest
+that opens a shrine, and the weapons a Hinox carries. An undiscovered **?** never shows any.
 
 **Mini map:** in the app window, the mini map button (bottom right of the map, next to the phone button) turns
 the window into a small map that stays on top of the game (bottom right of the screen, 360×360; move and resize

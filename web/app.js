@@ -273,16 +273,28 @@ const LABEL_ZOOM = [-0.75, 0.5, 1.5, 2.5];
 const placeTier = k => (/^(City|Dungeon|SkyArchipelago)$/.test(k) ? 1 : /^(Stable|SpotBig)/.test(k) ? 2
   : /^SpotMiddle/.test(k) ? 3 : k === 'Marker' ? 4 : 0);
 const LABEL_CATS = { skyview_tower: 2, shrine: 3, lightroot: 3, location: o => placeTier(o.kind) };
+// The game map's other names (build_mapdata.area_names): the regions on the zoomed-out map, lakes, mountains, woods and
+// ruins only close in. Regions give way to towns, the small ones to every place name. A label the game keeps for
+// particular zoom levels shows from closer in: the game's Near is our z 2, its Nearest our z 3.
+const REGION_ZOOM = [-Infinity, 0.5], AREA_ZOOM = [2, Infinity], AREA_NEAREST = 3;
+function areaZoom(kind, zoom) {
+  if (kind === 'district') return REGION_ZOOM;
+  if (!zoom) return AREA_ZOOM;
+  const near = /Near\b/.test(zoom), nearest = zoom.includes('Nearest');
+  return near || nearest ? [near ? AREA_ZOOM[0] : AREA_NEAREST, nearest ? Infinity : AREA_NEAREST] : null;   // Far(thest): none
+}
+const labelShown = (m, z) => (m._zoom ? z >= m._zoom[0] && z < m._zoom[1] : z >= LABEL_ZOOM[m._tier - 1]);
 // Under the markers and never clickable: a click goes through to the marker (and the stacked-marker list) below.
 map.createPane('labels').style.zIndex = 550;
 const labelLayer = L.layerGroup().addTo(map);
-let labelKey = null;
+let labelKey = null, areaLabels = [];
 function renderLabels() {
   const on = !!state.data && !state.off.has(NAMES);
   const key = on ? `${state.layer}|${state.mystery}|${state.progress ? `${state.progress.slot}:${state.progress.mtime}` : ''}` : 'off';
   if (key === labelKey) return;
   labelKey = key;
   labelLayer.clearLayers();
+  areaLabels = [];
   if (!on) return;
   const done = state.progress ? state.progress.done : {};
   const found = (state.progress && state.progress.found) || {};
@@ -301,23 +313,41 @@ function renderLabels() {
       labelLayer.addLayer(m);
     });
   }
+  for (const a of state.data.area_names || []) {   // also in spoiler-free mode: they name the land, not something to find
+    if (a.layer !== state.layer) continue;
+    for (const l of a.labels) {
+      const zoom = areaZoom(a.kind, l.zoom);
+      if (!zoom) continue;
+      const m = L.marker(toLatLng(l), { pane: 'labels', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: `area k-${a.kind}`, html: `<span>${esc(a.name)}</span>`, iconSize: [0, 0] }) });
+      m._zoom = zoom;
+      m._tier = a.kind === 'district' ? 1.5 : 5;   // after the towns' names or after all of them
+      areaLabels.push(m);
+    }
+  }
   declutterLabels();
 }
 // Places that share a spot (Lookout Landing, its Skyview Tower and the Emergency Shelter) would print their names on
 // top of each other: at each zoom, a name that overlaps one of a bigger tier (or an earlier one of its own) is left out.
 function declutterLabels() {
   const z = map.getZoom(), shown = [];
+  // the area names are only on the map at their own zooms: there are ~500, and Leaflet moves each one on every zoom
+  for (const m of areaLabels) {
+    const on = labelShown(m, z);
+    if (on !== labelLayer.hasLayer(m)) on ? labelLayer.addLayer(m) : labelLayer.removeLayer(m);
+  }
   labelLayer.eachLayer(m => {
     if (!m._icon) return;
     m._icon.classList.remove('hid');
-    if (z >= LABEL_ZOOM[m._tier - 1]) shown.push(m);
+    if (labelShown(m, z)) shown.push(m);
   });
   if (!shown.length) return;
   shown.sort((a, b) => a._tier - b._tier);
   const top = 11 * (parseFloat(map.getContainer().style.getPropertyValue('--s')) || 1) + 1;
   const boxes = shown.map(m => {   // all reads first, then all writes: one layout
-    const sp = m._icon.firstChild, p = map.latLngToLayerPoint(m.getLatLng()), w = sp.offsetWidth / 2;
-    return [p.x - w, p.y + top, p.x + w, p.y + top + sp.offsetHeight];
+    const sp = m._icon.firstChild, p = map.latLngToLayerPoint(m.getLatLng()), w = sp.offsetWidth / 2, h = sp.offsetHeight;
+    if (m._zoom) return [p.x - w, p.y - h / 2, p.x + w, p.y + h / 2];   // area names: centred on their spot
+    return [p.x - w, p.y + top, p.x + w, p.y + top + h];
   });
   const kept = [];
   shown.forEach((m, i) => {
@@ -456,7 +486,16 @@ function popupRows(cat, o, done, found) {
     : `<div class="row">${esc(t('pop.status'))} <span class="st ${done ? 'yes' : found ? 'found' : 'no'}">${esc(done ? yes : found ? t('pop.found') : no)}</span></div>`;
   return `<div class="row">${esc(cat.label)} · ${esc(layerName(layerOf(p.y)))}</div>
     ${status}
-    <div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>`;
+    <div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>${done ? '' : hintRows(o, found)}`;
+}
+// What helps to get it: how a chest is hidden, the cave it's in, the quest that opens a shrine, a Hinox's weapons
+function hintRows(o, found) {
+  const rows = [];
+  if (o.hint) rows.push(t(`hint.${o.hint}`));
+  if (o.quest && !found) rows.push(t('hint.quest', { quest: o.quest }));   // a found shrine is already open
+  if (o.cave != null) rows.push(o.cave ? t('hint.caveName', { name: o.cave }) : t('hint.cave'));
+  if (o.carries) rows.push(t('hint.carries', { items: o.carries.join(' · ') }));
+  return rows.map(r => `<div class="row hint">${esc(r)}</div>`).join('');
 }
 
 // ---------- stacked markers ----------

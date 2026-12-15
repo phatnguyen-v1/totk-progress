@@ -3,13 +3,14 @@
     python build_mapdata.py [--romfs <TotK Recomp install>\\romfs] [--lang USen]
 
 Everything comes from the game's own indexes and placement data:
-- Banc/<Field>/LocationArea: shrines, lightroots, caves (+ Bubbul frogs), wells, chasms, named places
+- Banc/<Field>/LocationArea: shrines, lightroots, caves (+ Bubbul frogs), wells, chasms, named places, area names
 - Banc/MainField/HiddenKorok: Korok seeds and Korok friends (by instance ID); the puzzle type is the Korok
   actor's HideType, routes come from the puzzle actors (flowers, race start blocks, Korok friends' pairs)
 - Banc/<Field>/<section>_Static|Dynamic, Sky, Cave, DeepHole: bosses and Lynels, treasure chests (by what's
   inside: Sage's Wills, old maps, Yiga schematics, armor, the rest), Addison's signboards, the Dragon Tears
   and the Great Fairies
 - RSDB/PouchActorInfo: which armor an old map leads to; Banc/MinusField/TreasureMap
+- AiGroups and Links in the placement data, Logic/, RSDB/Challenge: the hints (hints.py)
 - Mals/<lang>: names
 Save flags are murmur3 hashes of '<Prefix>.<instance ID or name>' (see docs/PROGRESS.md); the flag names of
 the Dragon Tears (Complete_DragonTearsNN), Skyview Towers (IsOpenCannon.TowerNN) and Great Fairies
@@ -22,6 +23,8 @@ import sys
 from pathlib import Path
 
 import gamefiles
+import hints
+from build_quests import points
 from paths import ASSETS
 from savefile import mmh3
 
@@ -48,12 +51,15 @@ HIDE_TYPES = {
     13: 'Repair the roof', 15: 'Block puzzle', 17: 'Catch the light', 18: 'Touch the target', 19: 'Catch the seed',
     20: 'Pull the plug', 23: 'Through the roof', 24: 'Boulder stand', 25: 'Ring the bell',
 }
-# LocationArea categories shown as named places (the ones discovered by visiting); shops, districts,
-# small spots and towers are left out.
+# LocationArea categories shown as named places (the ones discovered by visiting); shops and towers are left out,
+# districts and small spots are only names on the map (AREA_CATEGORIES).
 # Places that have no LocationArea entry but a map label (LocationMarker actor) and a visit flag:
 # Bargainer Statues, Forge Constructs and the Smithing Construct.
 MARKER_PLACES = re.compile(r'^(DemonStatue_\d+|SmallDemonStatue|SmeltShopGolem_\d+|ForgeShopGolem)$')
 PLACE_CATEGORIES = re.compile(r'^(City|Dungeon|SkyArchipelago|Stable|SpotBig.*|SpotMiddle\w+)$')
+# The rest of the game map's names: the regions, and the lakes, mountains, woods and ruins that show close in. Text on
+# the map, nothing to collect (area_names).
+AREA_CATEGORIES = re.compile(r'^(District|SpotSmall(\w+))$')
 DATA_KEYS = ['shrines', 'lightroots', 'hidden_koroks', 'carry_koroks', 'bubbuls', 'locations', 'caves', 'wells', 'chasms',
              'skyview_towers', 'great_fairies', 'hinoxes', 'taluses', 'moldugas', 'flux_constructs', 'froxes', 'gleeoks',
              'lynels', 'old_maps', 'sages_wills', 'addison_signposts', 'schema_stones', 'yiga_schematics', 'dragon_tears',
@@ -69,6 +75,30 @@ def basename(path):
 
 def pos(t):
     return {'x': round(t[0], 2), 'y': round(t[1], 2), 'z': round(t[2], 2)}
+
+
+def area_names(location_areas, names, taken=()):
+    """[{name, kind, layer, labels}]: the game map's names that aren't places of their own, one entry per
+    location. `location_areas`: {field: LocationArea}; `names`: {location: text}; `taken`: visit flags that already
+    have a marker (Bargainer Statues, Forge Constructs). A location can have several labels (a long river), each
+    {x, z, zoom}: `zoom` is the game's TargetZoomLevel, the zoom levels that label is for, '' for all of them.
+    The surface labels all have height 0, so the layer comes from the field, and only the sky from the height."""
+    out = []
+    for field, areas in location_areas.items():
+        for cat, entries in areas.items():
+            m = AREA_CATEGORIES.match(cat)
+            if not m:
+                continue
+            for e in entries or []:
+                loc, trans = basename(e['LocationName']), e.get('Trans') or []
+                if not names.get(loc) or not trans or mmh3(f'IsVisitLocation.{loc}') in taken:
+                    continue
+                zooms = e.get('TargetZoomLevel') or []
+                out.append({'name': names[loc], 'kind': (m[2] or 'District').lower(),
+                            'layer': 'depths' if field == 'MinusField' else 'sky' if trans[0][1] >= 750 else 'surface',
+                            'labels': [{'x': round(t[0], 2), 'z': round(t[2], 2), 'zoom': zooms[i] if i < len(zooms) else ''}
+                                       for i, t in enumerate(trans)]})
+    return out
 
 
 def build(romfs, out=OUT, lang='USen', log=print, placed=None):
@@ -100,9 +130,10 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
 
     # ---- places, from the game's location index
     log('Reading the location index…')
-    places, tear_areas = {}, {}
+    places, tear_areas, location_areas = {}, {}, {}
     for field in ('MainField', 'MinusField'):
         la = gamefiles.byml(rf.read(f'Banc/{field}/LocationArea/{field}.locationarea.byml.zs')) or {}
+        location_areas[field] = la
         for cat, entries in la.items():
             for e in entries or []:
                 name = basename(e['LocationName'])
@@ -155,6 +186,15 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
     korok_kind, seen = {}, set()
     flowers, start_blocks, landing_blocks, vine_pots, carry, markers, frogs = [], [], [], [], {}, {}, {}
     tears, fairies = [], {}
+    # for the hints: the chests, what links to them and what shares an AiGroup with them; per shrine the logic files of
+    # its AiGroups and the cave it's in; where the shrine quests' events start
+    chests, links_in, mates, shrine_logic, shrine_cave, quest_events = [], {}, {}, {}, {}, {}
+    quest_names, quest_pins = {}, {}
+    for row in gamefiles.byml(rf.read(rf.find('RSDB/Challenge.Product.', '.rstbl.byml.zs')[-1])):
+        if row.get('Category') == 'Sub':
+            qid = basename(row['__RowId'])
+            quest_names[qid] = msgs(f'ChallengeMsg/Info_{qid}').get('Name', '')
+            quest_pins[qid] = [p for s in row['Steps'] for p in points(s.get('DestinationPoint'))]
     bool_flags = {x['Hash'] for x in (gamefiles.byml(rf.read(rf.find('GameData/GameDataList.Product.', '.byml.zs')[-1]))['Data'].get('Bool') or [])}
     treasure_maps = {}
     pouch = gamefiles.byml(rf.read(rf.find('RSDB/PouchActorInfo.', '.byml.zs')[-1]))
@@ -164,8 +204,22 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
     for path in rf.find('Banc/'):
         if not rx.match(path):
             continue
-        for a in (gamefiles.byml(rf.read(path)) or {}).get('Actors') or []:
+        doc = gamefiles.byml(rf.read(path)) or {}
+        actors = {a.get('Hash'): a for a in doc.get('Actors') or []}
+        for group in doc.get('AiGroups') or []:
+            members = [actors[r['Reference']] for r in group.get('References') or [] if actors.get(r.get('Reference'), {}).get('Gyaml')]
+            near = [(a['Gyaml'], a['Translate']) for a in members if a['Gyaml'].startswith(('Enemy_', 'WallCrack')) and a.get('Translate')]
+            for a in members:
+                if near and a['Gyaml'].startswith('TBox_'):
+                    mates.setdefault(a['Hash'], []).extend(near)
+                shrine = (a.get('Dynamic') or {}).get('DungeonIndexStr')
+                if shrine and group.get('Logic'):
+                    shrine_logic.setdefault(shrine, set()).add(group['Logic'])
+        for a in doc.get('Actors') or []:
             g, h, t = a.get('Gyaml') or '', a.get('Hash'), a.get('Translate')
+            for link in a.get('Links') or []:
+                if link.get('Name') in hints.LINKS and t:
+                    links_in.setdefault(link.get('Dst'), []).append((link['Name'], g, t))
             if not h or not t or h in seen:
                 continue
             if placed is not None and g.startswith(SHOP_ACTORS):
@@ -192,6 +246,13 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
                 tears.append(t)
             elif re.match(r'Npc_DressFairy_\d\d$', g):
                 fairies.setdefault(g, t)
+            elif g == 'DgnObj_ZonauShrineEntrance_A_01':
+                shrine_cave[(a.get('Dynamic') or {}).get('DungeonIndexStr')] = hints.cave_name(path, names)
+            elif g == 'EventRequestActor':
+                event = (a.get('Dynamic') or {}).get('RequestEventName', '')
+                for q in quest_names:
+                    if event.startswith(q + '_'):
+                        quest_events.setdefault(q, []).append(t)
             if g.startswith('Enemy_Lynel'):
                 # Lynels come back with every Blood Moon and their defeat flag resets with them, so only where they are
                 seen.add(h)
@@ -201,7 +262,12 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
                 kind = g.split('_')[1]
                 if kind in BOSSES and mmh3(f'IsDefeatBossEnemy.{h}') in bool_flags:
                     seen.add(h)
-                    data[BOSSES[kind]].append({'completion_hash': mmh3(f'IsDefeatBossEnemy.{h}'), 'position': pos(t), 'actor': g})
+                    o = {'completion_hash': mmh3(f'IsDefeatBossEnemy.{h}'), 'position': pos(t), 'actor': g}
+                    # the three weapons on a Hinox or Stalnox
+                    worn = [items.get(f"{(a.get('Dynamic') or {}).get(f'DAC_ElementActorName_{i}')}_Name") for i in range(3)]
+                    if kind == 'Giant' and any(worn):
+                        o['carries'] = [w for w in worn if w]
+                    data[BOSSES[kind]].append(o)
             elif g == 'Npc_CraftSignboard001':
                 seen.add(h)
                 data['addison_signposts'].append({'guid_hash': str(h), 'position': pos(t)})
@@ -209,20 +275,46 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
                 drop = (a.get('Dynamic') or {}).get('Drop__DropActor', '')
                 if drop == 'Obj_SageWill':
                     seen.add(h)
-                    data['sages_wills'].append({'guid_hash': str(h), 'position': pos(t)})
+                    key = 'sages_wills'
+                    data[key].append({'guid_hash': str(h), 'position': pos(t)})
                 elif drop in treasure_maps:
                     seen.add(h)
-                    data['old_maps'].append({'completion_hash': mmh3(f'IsFindTreasureMap.{treasure_maps[drop]}'),
-                                             'position': pos(t), 'display_name': f'Old map ({drop[-2:]})'})
+                    key = 'old_maps'
+                    data[key].append({'completion_hash': mmh3(f'IsFindTreasureMap.{treasure_maps[drop]}'),
+                                      'position': pos(t), 'display_name': f'Old map ({drop[-2:]})'})
                 elif drop.startswith('Obj_AutoBuilderDraftAssassin_'):
                     seen.add(h)
-                    data['yiga_schematics'].append({'completion_hash': mmh3(f'ReadyMadeAutoBuilderDraft.{drop}.IsOwned'),
-                                                    'display_name': drafts.get(f'{drop}_Name', drop), 'position': pos(t)})
+                    key = 'yiga_schematics'
+                    data[key].append({'completion_hash': mmh3(f'ReadyMadeAutoBuilderDraft.{drop}.IsOwned'),
+                                      'display_name': drafts.get(f'{drop}_Name', drop), 'position': pos(t)})
                 else:   # every other chest; opened chests are in the save's GUID list
                     seen.add(h)
                     key = 'armor_chests' if drop.startswith('Armor_') else 'treasure_chests'
                     data[key].append({'guid_hash': str(h), 'position': pos(t), **({'drop': drop} if key == 'armor_chests' else {}),
                                       'display_name': item_name(drop) or ('Armor' if key == 'armor_chests' else 'Treasure chest')})
+                chests.append((data[key][-1], g, t, a, path))
+
+    # the links into a chest can come from any file, so the hints are last
+    found_hints = {}
+    for o, g, t, a, path in chests:
+        hint = hints.chest_hint(g, t, a.get('Dynamic'), links_in.get(a['Hash'], ()), mates.get(a['Hash'], ()))
+        cave = hints.cave_name(path, names)
+        if hint:
+            o['hint'] = hint
+            found_hints[hint] = found_hints.get(hint, 0) + 1
+        if cave is not None:
+            o['cave'] = cave
+    shrines = {o['internal_name']: places[o['internal_name']] for o in data['shrines']}
+    quest_of = hints.shrine_quests(shrines, {s: [logic_words(rf, x) for x in sorted(shrine_logic[s])] for s in sorted(shrine_logic)},
+                                   quest_pins, quest_events)
+    for o in data['shrines']:
+        if quest_names.get(quest_of.get(o['internal_name'])):
+            o['quest'] = quest_names[quest_of[o['internal_name']]]
+        if shrine_cave.get(o['internal_name']) is not None:
+            o['cave'] = shrine_cave[o['internal_name']]
+    log(f"hints: chests {found_hints}, {sum('cave' in c[0] for c in chests)} chests in caves; "
+        f"shrines: {sum('quest' in o for o in data['shrines'])} opened by a quest, {sum('cave' in o for o in data['shrines'])} in caves; "
+        f"Hinoxes with weapons: {sum('carries' in o for o in data['hinoxes'])}")
 
     trails = flower_trails(flowers)
     pairs = carry_routes(carry)
@@ -283,10 +375,19 @@ def build(romfs, out=OUT, lang='USen', log=print, placed=None):
             data['schema_stones'].append({'completion_hash': mmh3(f'ReadyMadeAutoBuilderDraft.{draft}.IsOwned'),
                                           'display_name': drafts.get(f'{draft}_Name', draft), 'position': pos(places[site])})
 
-    write(data, out)
     counts = {k: len(v) for k, v in data.items()}
     log(f'map data: {counts}')
+    # not in DATA_KEYS: names only, never counted
+    data['area_names'] = area_names(location_areas, names, {o['completion_hash'] for o in data['locations']})
+    log(f"area names: {len(data['area_names'])}")
+    write(data, out)
     return counts
+
+
+def logic_words(rf, logic):
+    """The names in the logic file of an AiGroup ('Logic/Module/X/X_1234.logic.module.ain')."""
+    path = f"Logic/{logic.rsplit('/', 1)[-1]}b"
+    return {w.decode() for w in re.findall(rb'\w{6,}', rf.read(path))} if path in rf.files else set()
 
 
 def write(data, out):

@@ -6,6 +6,7 @@ Where the project stands, what was learned along the way, and what's next. Updat
 
 | | |
 |---|---|
+| Next release | v1.10.0, area names on the map and hints in the popups (issue #15) |
 | Latest release | [v1.9.1](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.1) (PR #12), faster map: the collectible markers are drawn on one canvas instead of ~2,700 HTML elements. Browser test with every category on, surface: pan/zoom 144 fps (screen limit), slowest frame 14 ms, was ~83 fps with 1 frame in 20 over 42 ms and stutters to ~100 ms; a full marker redraw 14 ms, was 109 ms |
 | Previous release | [v1.9.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.0): stacked markers, portable mode, place names, mini map (PR #11), armor chests counted from the armor you have (#9). Checked by a browser retest of every step and an in-game test with TotK Recomp (mini map over the game, layer switch on new saves, the owner's save) |
 | Release files | v1.9.1: `TotKProgressMap.exe` 24.8 MB, SHA-256 `45fae8e5058dc5a9db6f525894685e8f7e2861c12e23b883aa04f002816c64d2`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `30e3d9588961425b31f5c401394b9c119525510cf78659b5d6344cd7712e124f`. Both built by CI (Linux start-up smoke test passed); the exe starts and reports 1.9.1 |
@@ -73,6 +74,45 @@ Already here: Korok puzzle types (`HIDE_TYPES`). Not needed: BotW's voice notes 
 Dragon's Tears layer.
 
 ## Done
+
+### v1.10.0: area names and hints (issue #15, 2026-12-16)
+Plan: [PLAN-issue-15.md](PLAN-issue-15.md). `DATA_VERSION` 8. Tests on made-up data: `python -m pytest tests`.
+
+**Area names** (`build_mapdata.area_names` -> `area_names` in map_data.json, 426 names with 522 labels): text only, not in
+`DATA_KEYS` and `savefile.CATEGORIES`, so nothing counts them.
+- Source: the `LocationArea` categories `District` (8 regions and their 8 skies) and `SpotSmall*` (410: lakes, mountains,
+  woods, ruins). It's an index of the placed `LocationMarker` actors: `InstanceID`, `Trans` and `TargetZoomLevel` are
+  parallel lists, the same data as the actors' `IsTargetZoomLevel*`. Left out: the 29 shops, labels without text, and the
+  17 Bargainer Statues and Forge Constructs that are locations already. The Depths have no others.
+- Layer: 481 surface labels have height 0, so the field decides, and height only for the sky (750 and up).
+- Several labels per name: one with an empty `TargetZoomLevel` is for every zoom, `Nearest` ones are added (or moved a
+  little) on the game's closest zoom, e.g. along a river. Here: regions below zoom 0.5, small spots from 2, `Nearest`
+  from 3 (`areaZoom` in app.js). Only the labels of the current zoom are in the page.
+- Spoiler-free mode shows them all, as the BotW app does (owner, 2026-12-16). The game couldn't tell which are visited
+  anyway: every name has an `IsVisitLocation.<name>` flag, but it's set through placed `LocationArea` actors, and only 4
+  of the 426 have one.
+
+**Hints** (`hints.py`; keys and game names in map_data.json, wording in `web/i18n` as `hint.<key>`): rows in the popup while
+the thing isn't done, never on a spoiler-free ?. 528 of the 1,347 chests have one (a hint, a cave or both).
+- Chests, from the links into them: `FrozenInIce` (31), `StuckInSludge` (12), `BuriedInSandPile` (9), `ActorHold` from a
+  Flux Construct (11), `ModelBind` from `Vine_End` (12), `StackInfo` = something on top (2 cages, 3 other). `StackInfo` also
+  links what only leans next to the chest: 2 more than 1.5 m off are left out.
+- Cracked rock (9): 1 has the link `BuriedInCrackObject`, 8 share an AiGroup with a `WallCrack` at their spot.
+- Enemies: `TBox_Field_Enemy*` chests are locked until their AiGroup (the logic they share with the camp) reports everyone
+  defeated. The hint needs an enemy in that group: 88, plus 73 `_Assassin` (Yiga) and 5 on monsters' carts. 3 `_Assassin`
+  chests at Forge Constructs have no group and get no hint.
+- Buried (120): `PlacementMotion_MotionType` 2. Their actors have `BuryMotionType: FullBuried` in `PlacementMotionParam`,
+  and they sit about half a metre in the ground. Type 1 (22) only means fixed in place.
+- Cave (204 chests, 29 shrines): the placement file is in `/Cave/` and starts with the cave's or well's id. 31 chests and 2
+  shrines are in one without a name ("In a cave"); buildings and ruins in that folder don't count.
+- Shrine quests (31 of 31): for 26, the logic file of the AiGroup with the shrine's entrance (or its crystal) names the quest.
+  The nearest shrine would have been wrong for several of them. 5 are by distance: a step's pin within 60 m (4 to 54 m) or
+  the quest's event within 40 m (8 m), among the shrines still without a quest.
+- Hinox weapons (66 of 69): `DAC_ElementActorName_0..2`. The others: one with a shrine crystal and two in forced fights.
+- Speed, all categories on (median, v1.9.1 -> now): a pan step 1.4-8.1 -> 1.7-8.3 ms, a zoom step 10 -> 19 ms when it
+  crosses the zoom where the ~400 small area names come or go.
+- In the game (owner, 2026-12-16): every hint tried matched. Suggested for it: 5 chests near Lookout Landing (2 buried,
+  1 locked by enemies, 1 under a cage, 1 on a cart). The other kinds are only checked against the game files.
 
 ### v1.0: progress map (2026-11-09)
 - `savefile.py` reads `progress.sav`: (u32 hash, u32 value) table from 0x28 to `MetaData.SaveTypeHash`
