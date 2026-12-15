@@ -1,6 +1,3 @@
-import struct
-
-import savefile
 from build_mapdata import area_names
 from savefile import mmh3
 
@@ -38,16 +35,3 @@ def test_labels_without_text_or_with_a_marker_are_left_out():
 def test_several_labels_keep_their_zoom():
     a, = one({'SpotSmallWater': [entry('Pond', (1, 0, 2), (3.456, 0, 4), zoom=['', 'Nearest'])]})
     assert a['labels'] == [{'x': 1, 'z': 2, 'zoom': ''}, {'x': 3.46, 'z': 4, 'zoom': 'Nearest'}]
-
-
-def test_visited_is_passed_on_but_not_counted(tmp_path):
-    areas = one({'SpotSmallWater': [entry('Pond', (1, 0, 2)), entry('Pit', (1, 0, 2))]})
-    table = [(mmh3('IsVisitLocation.Pond'), 1), (mmh3('IsVisitLocation.Pit'), 0)]
-    buf = struct.pack('<II', savefile.HEADER_MAGIC, 1).ljust(savefile.TABLE_START, b'\0')
-    buf += b''.join(struct.pack('<II', *e) for e in table)
-    buf += struct.pack('<II', savefile.SAVE_TYPE_HASH, len(buf) + 8) + bytes(16)
-    f = tmp_path / 'progress.sav'
-    f.write_bytes(buf)
-    out = savefile.parse(f, {'area_names': areas})
-    assert out['areas'] == [True, False]
-    assert not any(out['done'].values())

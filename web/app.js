@@ -313,9 +313,8 @@ function renderLabels() {
       labelLayer.addLayer(m);
     });
   }
-  const visited = (state.progress && state.progress.areas) || [];
-  (state.data.area_names || []).forEach((a, i) => {
-    if (a.layer !== state.layer || (state.mystery && !visited[i])) return;
+  for (const a of state.data.area_names || []) {   // also in spoiler-free mode: they name the land, not something to find
+    if (a.layer !== state.layer) continue;
     for (const l of a.labels) {
       const zoom = areaZoom(a.kind, l.zoom);
       if (!zoom) continue;
@@ -325,7 +324,7 @@ function renderLabels() {
       m._tier = a.kind === 'district' ? 1.5 : 5;   // after the towns' names or after all of them
       areaLabels.push(m);
     }
-  });
+  }
   declutterLabels();
 }
 // Places that share a spot (Lookout Landing, its Skyview Tower and the Emergency Shelter) would print their names on

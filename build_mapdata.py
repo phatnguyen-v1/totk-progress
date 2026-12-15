@@ -78,12 +78,11 @@ def pos(t):
 
 
 def area_names(location_areas, names, taken=()):
-    """[{name, kind, layer, visit, labels}]: the game map's names that aren't places of their own, one entry per
+    """[{name, kind, layer, labels}]: the game map's names that aren't places of their own, one entry per
     location. `location_areas`: {field: LocationArea}; `names`: {location: text}; `taken`: visit flags that already
     have a marker (Bargainer Statues, Forge Constructs). A location can have several labels (a long river), each
     {x, z, zoom}: `zoom` is the game's TargetZoomLevel, the zoom levels that label is for, '' for all of them.
-    The surface labels all have height 0, so the layer comes from the field, and only the sky from the height. The game has a visit flag for every
-    one of them, but sets it only where a LocationArea actor is placed (4 of the 426)."""
+    The surface labels all have height 0, so the layer comes from the field, and only the sky from the height."""
     out = []
     for field, areas in location_areas.items():
         for cat, entries in areas.items():
@@ -92,11 +91,10 @@ def area_names(location_areas, names, taken=()):
                 continue
             for e in entries or []:
                 loc, trans = basename(e['LocationName']), e.get('Trans') or []
-                visit = mmh3(f'IsVisitLocation.{loc}')
-                if not names.get(loc) or not trans or visit in taken:
+                if not names.get(loc) or not trans or mmh3(f'IsVisitLocation.{loc}') in taken:
                     continue
                 zooms = e.get('TargetZoomLevel') or []
-                out.append({'name': names[loc], 'kind': (m[2] or 'District').lower(), 'visit': visit,
+                out.append({'name': names[loc], 'kind': (m[2] or 'District').lower(),
                             'layer': 'depths' if field == 'MinusField' else 'sky' if trans[0][1] >= 750 else 'surface',
                             'labels': [{'x': round(t[0], 2), 'z': round(t[2], 2), 'zoom': zooms[i] if i < len(zooms) else ''}
                                        for i, t in enumerate(trans)]})

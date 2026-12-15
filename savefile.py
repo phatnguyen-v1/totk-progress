@@ -331,6 +331,4 @@ def parse(path, map_data):
         'player': player_position(buf, table),
         'done': done,
         'found': found,
-        # the area names on the map visited so far: only for the spoiler-free mode, never counted
-        'areas': [bool(table.get(a['visit'])) for a in map_data.get('area_names', [])],
     }

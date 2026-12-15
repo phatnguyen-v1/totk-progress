@@ -87,9 +87,9 @@ Plan: [PLAN-issue-15.md](PLAN-issue-15.md). `DATA_VERSION` 8. Tests on made-up d
 - Several labels per name: one with an empty `TargetZoomLevel` is for every zoom, `Nearest` ones are added (or moved a
   little) on the game's closest zoom, e.g. along a river. Here: regions below zoom 0.5, small spots from 2, `Nearest`
   from 3 (`areaZoom` in app.js). Only the labels of the current zoom are in the page.
-- Visited: every name has an `IsVisitLocation.<name>` flag, but the game sets it through placed `LocationArea` actors, and
-  only 4 of the 426 have one (cities, caves and the bigger spots all do). So spoiler-free mode, which names only visited
-  places, shows practically none of them.
+- Spoiler-free mode shows them all, as the BotW app does (owner, 2026-12-16). The game couldn't tell which are visited
+  anyway: every name has an `IsVisitLocation.<name>` flag, but it's set through placed `LocationArea` actors, and only 4
+  of the 426 have one.
 
 **Hints** (`hints.py`; keys and game names in map_data.json, wording in `web/i18n` as `hint.<key>`): rows in the popup while
 the thing isn't done, never on a spoiler-free ?. 528 of the 1,347 chests have one (a hint, a cave or both).
