@@ -6,6 +6,7 @@ Where the project stands, what was learned along the way, and what's next. Updat
 
 | | |
 |---|---|
+| Next release | v1.10.0, area names on the map and hints in the popups (issue #15) |
 | Latest release | [v1.9.1](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.1) (PR #12), faster map: the collectible markers are drawn on one canvas instead of ~2,700 HTML elements. Browser test with every category on, surface: pan/zoom 144 fps (screen limit), slowest frame 14 ms, was ~83 fps with 1 frame in 20 over 42 ms and stutters to ~100 ms; a full marker redraw 14 ms, was 109 ms |
 | Previous release | [v1.9.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.0): stacked markers, portable mode, place names, mini map (PR #11), armor chests counted from the armor you have (#9). Checked by a browser retest of every step and an in-game test with TotK Recomp (mini map over the game, layer switch on new saves, the owner's save) |
 | Release files | v1.9.1: `TotKProgressMap.exe` 24.8 MB, SHA-256 `45fae8e5058dc5a9db6f525894685e8f7e2861c12e23b883aa04f002816c64d2`; `TotKProgressMap-linux-x86_64` 43.0 MB, SHA-256 `30e3d9588961425b31f5c401394b9c119525510cf78659b5d6344cd7712e124f`. Both built by CI (Linux start-up smoke test passed); the exe starts and reports 1.9.1 |
@@ -74,7 +75,7 @@ Dragon's Tears layer.
 
 ## Done
 
-### Not released yet: names and hints (issue #15, branch `feature/issue-15`)
+### v1.10.0: area names and hints (issue #15, 2026-12-16)
 Plan: [PLAN-issue-15.md](PLAN-issue-15.md). `DATA_VERSION` 8. Tests on made-up data: `python -m pytest tests`.
 
 **Area names** (`build_mapdata.area_names` -> `area_names` in map_data.json, 426 names with 522 labels): text only, not in

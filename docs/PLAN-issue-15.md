@@ -43,7 +43,7 @@ Written 2026-12-15. Request: [totk-progress#15](https://github.com/phatnguyen-v1
 In this order, on `feature/issue-15`. Size: S / M / L.
 
 ### 1. Names, hints and layers: the core of #15 (L)
-One `DATA_VERSION` bump (7 to 8) for all of it, so users rebuild once.
+One `DATA_VERSION` bump (7 to 8) for names and hints; the other layers need another (9).
 1. **Done (2026-12-16). Area names:** districts from far out, small spots only close in. Text only, not new things to collect, or
    everyone's completion would drop. Surface labels have height 0, so take the layer from the field and
    `LocationArea`, not from the height.
@@ -86,8 +86,9 @@ PRs. Do it after those are merged. Until then, only add pytest for the new modul
 
 | Version | Contains | Waits for |
 |---|---|---|
-| v1.10.0 | Steps 1 and 4 | nothing |
-| v1.11.0 | Steps 2 and 3 | nothing |
+| v1.10.0 | Step 1: area names and hints | nothing |
+| v1.11.0 | The rest of step 1 (services, dragons, moving lights) and step 4 | nothing |
+| v1.12.0 | Steps 2 and 3 | nothing |
 | later | Live position | a Recomp release with #1148 |
 
 ## Upstream (TotK Recomp)
@@ -101,11 +102,3 @@ PRs. Do it after those are merged. Until then, only add pytest for the new modul
    ground to load. If they accept it, the app side is small.
 
 Not an option: moving Link by writing to the game's memory from the app (issue #6 rules out memory access in the app).
-
-## Draft reply for #15 (not posted)
-
-> Thanks! Yes, most of it is coming to the TotK map too: area names, hints for chests and shrines, the dragons'
-> routes, cooking pots and Goddess Statues, your own markers, and a target arrow.
->
-> Teleport has to wait. The BotW version uses a command built into Savage Wind, and TotK Recomp has nothing like it
-> yet. If it gets one, I'll add it here.
