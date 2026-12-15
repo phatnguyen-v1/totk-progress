@@ -91,6 +91,27 @@ Plan: [PLAN-issue-15.md](PLAN-issue-15.md). `DATA_VERSION` 8. Tests on made-up d
   only 4 of the 426 have one (cities, caves and the bigger spots all do). So spoiler-free mode, which names only visited
   places, shows practically none of them.
 
+**Hints** (`hints.py`; keys and game names in map_data.json, wording in `web/i18n` as `hint.<key>`): rows in the popup while
+the thing isn't done, never on a spoiler-free ?. 528 of the 1,347 chests have one (a hint, a cave or both).
+- Chests, from the links into them: `FrozenInIce` (31), `StuckInSludge` (12), `BuriedInSandPile` (9), `ActorHold` from a
+  Flux Construct (11), `ModelBind` from `Vine_End` (12), `StackInfo` = something on top (2 cages, 3 other). `StackInfo` also
+  links what only leans next to the chest: 2 more than 1.5 m off are left out.
+- Cracked rock (9): 1 has the link `BuriedInCrackObject`, 8 share an AiGroup with a `WallCrack` at their spot.
+- Enemies: `TBox_Field_Enemy*` chests are locked until their AiGroup (the logic they share with the camp) reports everyone
+  defeated. The hint needs an enemy in that group: 88, plus 73 `_Assassin` (Yiga) and 5 on monsters' carts. 3 `_Assassin`
+  chests at Forge Constructs have no group and get no hint.
+- Buried (120): `PlacementMotion_MotionType` 2. Their actors have `BuryMotionType: FullBuried` in `PlacementMotionParam`,
+  and they sit about half a metre in the ground. Type 1 (22) only means fixed in place.
+- Cave (204 chests, 29 shrines): the placement file is in `/Cave/` and starts with the cave's or well's id. 31 chests and 2
+  shrines are in one without a name ("In a cave"); buildings and ruins in that folder don't count.
+- Shrine quests (31 of 31): for 26, the logic file of the AiGroup with the shrine's entrance (or its crystal) names the quest.
+  The nearest shrine would have been wrong for several of them. 5 are by distance: a step's pin within 60 m (4 to 54 m) or
+  the quest's event within 40 m (8 m), among the shrines still without a quest.
+- Hinox weapons (66 of 69): `DAC_ElementActorName_0..2`. The others: one with a shrine crystal and two in forced fights.
+- Speed, all categories on (median, v1.9.1 -> now): a pan step 1.4-8.1 -> 1.7-8.3 ms, a zoom step 10 -> 19 ms when it
+  crosses the zoom where the ~400 small area names come or go.
+- Not checked in the game yet: 10 of each kind.
+
 ### v1.0: progress map (2026-11-09)
 - `savefile.py` reads `progress.sav`: (u32 hash, u32 value) table from 0x28 to `MetaData.SaveTypeHash`
   (0xa3db7114), then a u64 GUID array. Collectibles are done when their flag is set (shrines and Korok

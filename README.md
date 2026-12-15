@@ -50,6 +50,10 @@ turned off in the legend. The regions show on the zoomed-out map, and the game m
 ruins close in (not in spoiler-free mode: the game doesn't record whether you've been there). Where markers sit on top of each other (a cave and its Bubbul frog, a chest on a
 Korok's rock), a click opens one list of all of them.
 
+**Hints** in the popups of what you still miss: how a chest is hidden (in ice, sludge or sand, buried, hanging from a
+vine, held by a Flux Construct, locked until its enemies are beaten…), the cave or well a chest or shrine is in, the quest
+that opens a shrine, and the weapons a Hinox carries. An undiscovered **?** never shows any.
+
 **Mini map:** in the app window, the mini map button (bottom right of the map, next to the phone button) turns
 the window into a small map that stays on top of the game (bottom right of the screen, 360×360; move and resize
 it, and it keeps its place). It centres on where Link last saved and switches to his layer. ⤢ or Esc goes back to

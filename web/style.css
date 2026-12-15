@@ -133,6 +133,7 @@ select, input[type=search] {
 .leaflet-popup-content { margin: 10px 12px; }
 .pop h3 { margin: 0 0 4px; font-size: 14px; color: var(--gold); }
 .pop .row { color: var(--muted); font-size: 12px; }
+.pop .row.hint { color: #e9d9a6; font-style: italic; }
 .pop .st { font-weight: 600; }
 .pop .st.yes { color: var(--done); }
 .pop .st.no { color: #ff9f8a; }

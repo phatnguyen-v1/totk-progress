@@ -47,7 +47,7 @@ One `DATA_VERSION` bump (7 to 8) for all of it, so users rebuild once.
 1. **Done (2026-12-16). Area names:** districts from far out, small spots only close in. Text only, not new things to collect, or
    everyone's completion would drop. Surface labels have height 0, so take the layer from the field and
    `LocationArea`, not from the height.
-2. **Hints in popups:** chests, shrines, Hinox weapons. Spoiler-free mode hides them all.
+2. **Done (2026-12-16). Hints in popups:** chests, shrines, Hinox weapons. Spoiler-free mode hides them all.
 3. **Services layer:** cooking pots, Goddess Statues, Malanya. Off by default.
 4. **Dragons:** the routes cross the surface, sky and Depths, so draw each part on its own layer. The Light Dragon
    has three routes, switched by save flags: show the one in use.

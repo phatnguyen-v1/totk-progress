@@ -487,7 +487,16 @@ function popupRows(cat, o, done, found) {
     : `<div class="row">${esc(t('pop.status'))} <span class="st ${done ? 'yes' : found ? 'found' : 'no'}">${esc(done ? yes : found ? t('pop.found') : no)}</span></div>`;
   return `<div class="row">${esc(cat.label)} · ${esc(layerName(layerOf(p.y)))}</div>
     ${status}
-    <div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>`;
+    <div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>${done ? '' : hintRows(o, found)}`;
+}
+// What helps to get it: how a chest is hidden, the cave it's in, the quest that opens a shrine, a Hinox's weapons
+function hintRows(o, found) {
+  const rows = [];
+  if (o.hint) rows.push(t(`hint.${o.hint}`));
+  if (o.quest && !found) rows.push(t('hint.quest', { quest: o.quest }));   // a found shrine is already open
+  if (o.cave != null) rows.push(o.cave ? t('hint.caveName', { name: o.cave }) : t('hint.cave'));
+  if (o.carries) rows.push(t('hint.carries', { items: o.carries.join(' · ') }));
+  return rows.map(r => `<div class="row hint">${esc(r)}</div>`).join('');
 }
 
 // ---------- stacked markers ----------
