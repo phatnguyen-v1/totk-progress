@@ -121,6 +121,7 @@
   "player.where": "Where you were at the last save",
   "player.saved": "Saved {when}",
   "player.whereLive": "Where you are now (live from the game)",
+  "player.inShrineLive": "In {name} now (live from the game), shown at its entrance",
   "live.title": "Live position",
   "live.switch": "Follow Link live while you play",
   "live.port": "Port",

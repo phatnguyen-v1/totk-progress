@@ -612,12 +612,24 @@ function render() {
 
 // Link's position: live from the running game when TotK Recomp's control port answers
 // (/api/live, see pollLive), else where the game last saved (PlayerStatus.SavePos). Shown on the layer he's on.
+// Inside a shrine the game gives the shrine's own coordinates, which mean nothing on this map: when the socket
+// says which shrine (live.shrine, its internal name), Link is shown at that shrine's entrance, without a facing.
 const playerLayer = L.layerGroup().addTo(map);
 let playerMarker = null, playerMarkerKey = '';
-const playerPos = () => state.live || (state.progress && state.progress.player) || null;
+const SHRINE_CAT = CATS.find(c => c.key === 'shrine');
+const shrineOf = name => (state.data && state.data.shrines || []).find(o => o.internal_name === name) || null;
+function playerPos() {
+  const live = state.live;
+  if (live && live.shrine) {   // a shrine this map doesn't know: nowhere to show him
+    const o = shrineOf(live.shrine);
+    return o ? { ...o.position, shrine: o } : null;
+  }
+  return live || (state.progress && state.progress.player) || null;
+}
 function playerRows() {
   const p = playerPos();
   if (!p) return '';
+  if (p.shrine) return `<div class="row">${esc(t('player.inShrineLive', { name: objName(SHRINE_CAT, p.shrine) }))} · ${esc(layerName(layerOf(p.y)))}</div>`;
   const when = !state.live && state.progress && state.progress.mtime ? new Date(state.progress.mtime * 1000).toLocaleString(LOCALE) : '';
   return `<div class="row">${esc(t(state.live ? 'player.whereLive' : 'player.where'))} · ${esc(layerName(layerOf(p.y)))}</div>
     ${when ? `<div class="row">${esc(t('player.saved', { when }))}</div>` : ''}<div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>`;
@@ -675,7 +687,8 @@ function setLive(p, reason) {
   const was = state.live;
   state.live = p;
   state.liveReason = p ? 'live' : reason || 'missing';
-  if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z || was.heading !== p.heading))) renderPlayer();
+  if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z || was.heading !== p.heading
+    || was.shrine !== p.shrine))) renderPlayer();
   renderLiveStatus();
 }
 async function pollLive() {
@@ -684,7 +697,7 @@ async function pollLive() {
   try {
     const r = await getJSON('/api/live');
     if (r.port) state.livePort = r.port;
-    setLive(r.live ? { x: r.x, y: r.y, z: r.z, heading: r.heading } : null, r.reason);
+    setLive(r.live ? { x: r.x, y: r.y, z: r.z, heading: r.heading, shrine: r.shrine } : null, r.reason);
   } catch { setLive(null, 'missing'); }
   if (state.liveOn) liveTimer = setTimeout(pollLive, state.live ? LIVE_MS : LIVE_IDLE_MS);
 }

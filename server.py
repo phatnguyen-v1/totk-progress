@@ -477,6 +477,29 @@ LIVE_STALE_S = 2.0      # no good answer for this long: not live any more
 LIVE_IDLE_S = 6.0       # stop asking the game when no page has asked /api/live for this long
 LIVE_TIMEOUT_S = 1.5    # connect and reply timeout; a reply normally comes within one frame
 _YAW = re.compile(r'(?:^|\s)yaw=(-?\d+(?:\.\d+)?)(?:\s|$)')
+# A shrine is its own scene, named as the shrines in map_data.json (internal_name). Inside one, `pos` gives the
+# shrine's own coordinates, which mean nothing on the world map.
+SHRINE_SCENE = re.compile(r'Dungeon\d{3}')
+
+
+def parse_help_reply(line):
+    """The command names in a `help` reply ({"ok":true,"data":{"commands":[{"name":..},..]}}), or an empty set."""
+    try:
+        d = json.loads(line)
+        return {str(c['name']) for c in d['data']['commands']} if d.get('ok') else set()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
+def parse_scene_reply(line):
+    """The shrine Link is in from an `x-scene` reply ({"ok":true,"data":{"scene":"Dungeon062","shrine":true}}), or
+    None: in the open world, or a reply this can't read."""
+    try:
+        d = json.loads(line)
+        scene = d['data']['scene'] if d.get('ok') else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return scene if isinstance(scene, str) and SHRINE_SCENE.fullmatch(scene) else None
 
 
 def parse_pos_reply(line):
@@ -521,11 +544,15 @@ def parse_pos_reply(line):
 class LiveGame:
     """Link's position right now, from a running TotK Recomp's local control socket (127.0.0.1, only when the game
     was started with TOTK_CONTROL=<port> or has `control = <port>` in totk.ini). Text in, one JSON line out. This
-    only ever sends `pos`, which only reads. A thread asks four times a second while a page wants the live position
-    (it polls /api/live) and nothing at all otherwise; while the game isn't there it tries again after 1, 2, 4 ...
-    up to 10 seconds. A connection that stops answering is closed and opened anew. The same shape as the BotW
-    Progress Map's poller for Savage Wind."""
-    REQUEST = b'pos\n'   # the one command sent, ever
+    only ever sends `help` (once per connection), `pos` and, where the socket lists it, `x-scene`: all three only
+    read. A thread asks four times a second while a page wants the live position (it polls /api/live) and nothing at
+    all otherwise; while the game isn't there it tries again after 1, 2, 4 ... up to 10 seconds. A connection that
+    stops answering is closed and opened anew. The same shape as the BotW Progress Map's poller for Savage Wind.
+
+    Inside a shrine `pos` gives the shrine's own coordinates. TotK Recomp's own socket can't tell that yet; a socket
+    that answers `x-scene` (totk-live-bridge does) names the shrine, and /api/live then carries `shrine`."""
+    REQUEST = b'pos\n'
+    SCENE = b'x-scene\n'
 
     def __init__(self, port):
         self.port = port
@@ -566,8 +593,24 @@ class LiveGame:
                 return   # one bad poll: the last position stands until it is stale
             self.result = r
 
+    @staticmethod
+    def _line(sock, buf):
+        """The next reply line (text) and what came after it. OSError when none comes in time."""
+        deadline = time.monotonic() + LIVE_TIMEOUT_S
+        while b'\n' not in buf:
+            left = deadline - time.monotonic()
+            if left <= 0 or len(buf) > 65536:
+                raise TimeoutError('no reply')
+            sock.settimeout(left)
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError('closed')
+            buf += chunk
+        line, buf = buf.split(b'\n', 1)
+        return line.decode('utf-8', 'replace'), buf
+
     def _run(self):
-        sock, buf, backoff = None, b'', 1.0
+        sock, buf, backoff, scene = None, b'', 1.0, False
         try:
             while True:
                 with self.lock:
@@ -581,19 +624,18 @@ class LiveGame:
                     if sock is None:
                         sock = socket.create_connection(('127.0.0.1', self.port), timeout=LIVE_TIMEOUT_S)
                         buf = b''
-                    sock.sendall(self.REQUEST)
-                    deadline = time.monotonic() + LIVE_TIMEOUT_S
-                    while b'\n' not in buf:
-                        left = deadline - time.monotonic()
-                        if left <= 0 or len(buf) > 65536:
-                            raise TimeoutError('no reply')
-                        sock.settimeout(left)
-                        chunk = sock.recv(4096)
-                        if not chunk:
-                            raise ConnectionError('closed')
-                        buf += chunk
-                    line, buf = buf.split(b'\n', 1)
-                    self._set(parse_pos_reply(line.decode('utf-8', 'replace')))
+                        sock.sendall(b'help\n')   # which commands this socket has: x-scene or not
+                        line, buf = self._line(sock, buf)
+                        scene = 'x-scene' in parse_help_reply(line)
+                    sock.sendall(self.REQUEST + self.SCENE if scene else self.REQUEST)
+                    line, buf = self._line(sock, buf)
+                    r = parse_pos_reply(line)
+                    if scene:
+                        line, buf = self._line(sock, buf)
+                        shrine = parse_scene_reply(line)
+                        if r.get('live') and shrine:
+                            r['shrine'] = shrine
+                    self._set(r)
                     backoff = 1.0
                     wait = LIVE_POLL_S - (time.monotonic() - started)
                 except OSError:   # refused (game not running or no TOTK_CONTROL), timed out, closed
