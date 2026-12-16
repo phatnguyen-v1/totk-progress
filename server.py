@@ -611,6 +611,7 @@ class LiveGame:
 
     def _run(self):
         sock, buf, backoff, scene = None, b'', 1.0, False
+        inside = None   # (shrine, its own coordinates Link was last at) while he is in one
         try:
             while True:
                 with self.lock:
@@ -633,8 +634,18 @@ class LiveGame:
                     if scene:
                         line, buf = self._line(sock, buf)
                         shrine = parse_scene_reply(line)
-                        if r.get('live') and shrine:
-                            r['shrine'] = shrine
+                        if r.get('live'):
+                            here = (r['x'], r['y'], r['z'])
+                            if shrine:
+                                inside = (shrine, here)
+                            elif inside and max(abs(a - b) for a, b in zip(here, inside[1])) < 1:
+                                # Leaving a shrine, the scene turns back to the open world a few seconds before
+                                # the position does: still the shrine's coordinates, so still in the shrine
+                                shrine = inside[0]
+                            else:
+                                inside = None
+                            if shrine:
+                                r['shrine'] = shrine
                     self._set(r)
                     backoff = 1.0
                     wait = LIVE_POLL_S - (time.monotonic() - started)
