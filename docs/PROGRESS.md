@@ -2,7 +2,7 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
-## Small ports from the BotW app (2026-12-17, not released)
+## v1.10.1: small ports from the BotW app (2026-12-17)
 
 - **Phone view with a VPN:** `lanaddr.py` and `winadapters.py` pick the address from the network adapters (a real card
   with a router first, never a tunnel) instead of the outgoing address, which is the VPN's while one carries all
