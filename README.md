@@ -126,9 +126,14 @@ $env:TOTK_CONTROL = '7777'; .\totk.exe
 ```
 
 The map then asks the game where Link is and which way he faces, four times a second, and turns the arrow to match.
-The port listens on `127.0.0.1` only and only answers read-only commands; the app only ever sends `pos`. **⚙** →
-*Live position* switches it off or sets another port. This needs a TotK Recomp build with the control socket
-(`docs/control.md` in the recomp).
+The port listens on `127.0.0.1` only and only answers read-only commands; the app only ever sends `help`, `pos` and,
+where the socket has it, `x-scene`. **⚙** → *Live position* switches it off or sets another port. This needs a TotK
+Recomp build with the control socket (`docs/control.md` in the recomp).
+
+Inside a shrine the game gives the shrine's own coordinates, which mean nothing on the map. TotK Recomp's socket
+can't tell yet that Link is in one; a socket that also answers `x-scene` (such as
+[totk-live-bridge](https://github.com/eUnisk/totk-live-bridge), on port 7778) names the shrine, and the map then
+shows Link at its entrance.
 
 The window uses Microsoft Edge WebView2, which comes with Windows 10 and 11;
 without it the app uses your browser instead and you stop it with **⚙** → *Quit app*.
