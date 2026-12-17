@@ -211,6 +211,8 @@
   "setup.retry": "Erneut versuchen",
   "setup.ready": "Fertig! Deine Karte wird geladen…",
   "setup.readyWarn": "Fertig. {warning}",
+  "setup.rebuild": "Kartendaten neu erstellen",
+  "setup.rebuildHint": "Erstellt Karte, Namen, Aufgaben und Ausrüstung neu aus deinen Spieldateien (etwa 5 bis 10 Minuten), zum Beispiel wenn sich deine Spieldateien geändert haben. Deine Spielstände und Einstellungen bleiben, wie sie sind.",
   "setup.version": "Version {v}",
   "setup.folder": " · aktueller Ordner: {path}",
   "badge.saveOnly": "Nur Spielstand-Ordner",

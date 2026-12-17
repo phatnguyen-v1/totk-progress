@@ -213,6 +213,8 @@
   "setup.retry": "重試",
   "setup.ready": "完成！正在載入地圖…",
   "setup.readyWarn": "完成。{warning}",
+  "setup.rebuild": "重新產生地圖資料",
+  "setup.rebuildHint": "根據你的遊戲檔案重新產生地圖、名稱、挑戰和服裝（約 5 到 10 分鐘），例如在遊戲檔案變更之後。你的存檔和設定會維持原樣。",
   "setup.version": "版本 {v}",
   "setup.folder": " · 目前資料夾：{path}",
   "badge.saveOnly": "僅存檔資料夾",

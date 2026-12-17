@@ -1263,6 +1263,7 @@ async function openSetup(firstRun) {
   $('#setup-title').textContent = firstRun ? t('setup.title') : t('settings');
   $('#setup-error').hidden = true;
   $('#job').hidden = true;
+  $('#rebuild-row').hidden = true;
   $('#cands').innerHTML = `<div class="muted">${esc(t('setup.looking'))}</div>`;
   const dataNote = (dir, portable) => { $('#data-note').innerHTML = t('setup.dataNote', { dir: `<code id="data-dir">${esc(dir)}</code>` + (portable ? ' ' + esc(t('setup.portable')) : '') }); };
   dataNote('');
@@ -1272,6 +1273,8 @@ async function openSetup(firstRun) {
     $('#setup-foot').textContent = t('setup.version', { v: st.version }) + (st.install ? t('setup.folder', { path: st.install.path }) : '');
     setup.candidates = st.candidates || [];
     setup.current = st.ready && st.install ? st.install.path : null;
+    $('#rebuild-row').hidden = firstRun || !setup.current;
+    $('#rebuild').disabled = false;
     $('#lan-step').hidden = firstRun;
     if (!firstRun) getJSON('/api/lan').then(renderLan).catch(() => {});
     checkUpdate();
@@ -1320,6 +1323,7 @@ $('#browse').onclick = async () => {
 function watchJob() {
   $('#job').hidden = false;
   $('#setup-go').disabled = true;
+  $('#rebuild').disabled = true;
   clearInterval(setup.polling);
   setup.polling = setInterval(async () => {
     let st;
@@ -1334,12 +1338,27 @@ function watchJob() {
       $('#setup-error').textContent = tMsg(j.error);
       $('#setup-go').disabled = false;
       $('#setup-go').textContent = t('setup.retry');
+      $('#rebuild').disabled = false;
     } else if (j.done) {
       $('#job-msg').textContent = j.warning ? t('setup.readyWarn', { warning: tMsg(j.warning) }) : t('setup.ready');
       setTimeout(() => location.reload(), j.warning ? 2500 : 700);
     }
   }, 500);
 }
+
+// Everything again from the game files already set up (e.g. after they changed, or a damaged map).
+$('#rebuild').onclick = async () => {
+  $('#setup-error').hidden = true;
+  $('#rebuild').disabled = true;
+  try {
+    await post('/api/setup/rebuild');
+    watchJob();
+  } catch (e) {
+    $('#rebuild').disabled = false;
+    $('#setup-error').hidden = false;
+    $('#setup-error').textContent = tMsg(e.message);
+  }
+};
 
 $('#setup-go').onclick = async () => {
   if (!setup.selected) return;

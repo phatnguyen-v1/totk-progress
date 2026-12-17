@@ -211,6 +211,8 @@
   "setup.retry": "Tentar de novo",
   "setup.ready": "Pronto! Carregando seu mapa…",
   "setup.readyWarn": "Pronto. {warning}",
+  "setup.rebuild": "Recriar os dados do mapa",
+  "setup.rebuildHint": "Recria o mapa, os nomes, as missões e os trajes a partir dos seus arquivos do jogo (cerca de 5 a 10 minutos), por exemplo se eles mudaram. Seus jogos salvos e suas configurações ficam como estão.",
   "setup.version": "Versão {v}",
   "setup.folder": " · pasta atual: {path}",
   "badge.saveOnly": "Só pasta de jogos salvos",

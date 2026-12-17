@@ -211,6 +211,8 @@
   "setup.retry": "Riprova",
   "setup.ready": "Pronto! Caricamento della mappa…",
   "setup.readyWarn": "Pronto. {warning}",
+  "setup.rebuild": "Ricrea i dati della mappa",
+  "setup.rebuildHint": "Ricrea mappa, nomi, sfide e completi dai tuoi file di gioco (circa 5-10 minuti), per esempio se sono cambiati. I salvataggi e le impostazioni restano come sono.",
   "setup.version": "Versione {v}",
   "setup.folder": " · cartella attuale: {path}",
   "badge.saveOnly": "Solo cartella dei salvataggi",

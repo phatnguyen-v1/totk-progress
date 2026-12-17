@@ -211,6 +211,8 @@
   "setup.retry": "Opnieuw proberen",
   "setup.ready": "Klaar! Je kaart wordt geladen…",
   "setup.readyWarn": "Klaar. {warning}",
+  "setup.rebuild": "Kaartgegevens opnieuw maken",
+  "setup.rebuildHint": "Maakt de kaart, namen, missies en outfits opnieuw uit je spelbestanden (ongeveer 5 tot 10 minuten), bijvoorbeeld als je spelbestanden zijn veranderd. Je opslagbestanden en instellingen blijven zoals ze zijn.",
   "setup.version": "Versie {v}",
   "setup.folder": " · huidige map: {path}",
   "badge.saveOnly": "Alleen opslagmap",

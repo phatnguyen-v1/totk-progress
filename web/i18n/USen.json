@@ -213,6 +213,8 @@
   "setup.retry": "Try again",
   "setup.ready": "Ready! Loading your map…",
   "setup.readyWarn": "Ready. {warning}",
+  "setup.rebuild": "Rebuild map data",
+  "setup.rebuildHint": "Builds the map, names, quests and outfits again from your game files (about 5 to 10 minutes), for example after your game files changed. Your saves and settings stay as they are.",
   "setup.version": "Version {v}",
   "setup.folder": " · current folder: {path}",
   "badge.saveOnly": "Save folder only",

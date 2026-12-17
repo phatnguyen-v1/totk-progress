@@ -26,6 +26,8 @@ from urllib.parse import parse_qs, urlparse
 
 import gamelang
 import savefile
+from filecache import FileCache
+from lanaddr import lan_address
 from paths import APP_NAME, ASSETS, CONFIG, DATA, FROZEN, GAME_EXE, LOG, PORTABLE, PORTABLE_NOTE, VERSION, WEB, WINDOWS
 
 APP_ID = 'totk-progress-map'
@@ -478,6 +480,7 @@ class State:
         self.save_dir = None
         self.map_data = self.quests = self.logic = self.outfits = None
         self.cache = {}
+        self.save_infos = FileCache(savefile.save_info)   # slot list: asked for every few seconds
         self.job = {'running': False, 'progress': 0.0, 'message': '', 'error': None, 'done': False}
         self.reload()
 
@@ -606,11 +609,24 @@ class State:
             return True
         return meta.get('version') != build_icons.VERSION
 
-    def start_upgrade(self, message='Updating the map from your game files…'):
+    def start_upgrade(self, message='Updating the map from your game files…', rebuild=False):
         if self.install and not self.job['running']:
             self.job = {'running': True, 'progress': 0.0, 'message': message,
-                        'error': None, 'done': False, 'upgrade': True}
+                        'error': None, 'done': False, 'upgrade': True, 'rebuild': rebuild}
             threading.Thread(target=self._setup_job, args=(self.install,), daemon=True).start()
+
+    def rebuild(self):
+        """Build the map, its icons, names, quests and outfits again from the game files (Settings -> Rebuild map
+        data), the map tiles included. The map stays usable meanwhile: every file is replaced once it's ready."""
+        if not (self.install and self.ready()):
+            raise ValueError('Set up the app first.')
+        if self.job['running']:
+            raise ValueError('The app is busy updating the map. Try again in a moment.')
+        info = inspect(self.install['path'])   # the game files may have gone since the start
+        if not info['game']:
+            raise ValueError('No TotK Recomp game files (romfs) in this folder.')
+        self.install = info
+        self.start_upgrade(rebuild=True)
 
     def _setup_job(self, info):
         job = self.job
@@ -632,10 +648,13 @@ class State:
             lang = self.effective_lang()
             if lang not in gamelang.available(rf):
                 lang = gamelang.DEFAULT
-            keep_tiles = job.get('upgrade') and tiles_current()
+            rebuild = bool(job.get('rebuild'))
+            if rebuild:   # cut short, it's finished on the next start (see source.json below)
+                (ASSETS / 'source.json').unlink(missing_ok=True)
+            keep_tiles = job.get('upgrade') and tiles_current() and not rebuild
             if not keep_tiles:
                 stage(0, 0.6)(0, 'Drawing the map from your game files…')
-                maptiles.build_tiles(rf, ASSETS / 'tiles', progress=stage(0, 0.6))
+                maptiles.build_tiles(rf, ASSETS / 'tiles', progress=stage(0, 0.6), redraw=rebuild)
             self.build_icons(rf)
             stage(0.6, 0.8)(0, 'Finding shrines, Koroks and everything else in your game files…')
             placed = {}   # where the shopkeepers stand, for the outfits
@@ -683,7 +702,7 @@ class State:
             st = f.stat()
             entry = {'slot': int(d.name[-1]), 'mtime': st.st_mtime}
             try:
-                entry.update(savefile.save_info(f))
+                entry.update(self.save_infos.get(f))
             except (savefile.SaveError, OSError, struct.error) as e:
                 entry['error'] = str(e)
             out.append(entry)
@@ -919,6 +938,7 @@ def make_handler(state, server_ref, remote=False):
                 elif p == '/api/ping':
                     self.send_json({'app': APP_ID, 'version': VERSION, 'mode': Ui.mode, 'remote': remote})
                 elif p == '/api/lan':
+                    Lan.follow_network(state)
                     self.send_json(Lan.status())
                 elif p == '/api/update':
                     self.send_json(Updates.status(state))
@@ -992,6 +1012,9 @@ def make_handler(state, server_ref, remote=False):
                 elif p == '/api/setup/apply':
                     info = state.start_setup(body.get('path', ''))
                     self.send_json({'ok': True, 'info': info})
+                elif p == '/api/setup/rebuild':
+                    state.rebuild()
+                    self.send_json({'ok': True})
                 elif p == '/api/quit':
                     self.send_json({'ok': True})
                     threading.Thread(target=lambda: (time.sleep(0.3), Ui.quit(server_ref[0])), daemon=True).start()
@@ -1026,20 +1049,6 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def lan_ip():
-    """This PC's address on the local network (the one with the default route), or None."""
-    import socket
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(('10.255.255.255', 1))   # UDP: picks the outgoing interface, sends nothing
-        ip = s.getsockname()[0]
-    except OSError:
-        return None
-    finally:
-        s.close()
-    return None if ip.startswith('127.') or ip.startswith('169.254.') else ip
-
-
 class Lan:
     """Optional, read-only copy of the page for phones and tablets on the same network (Settings ->
     Open on your phone). A second listener on the LAN address with a handler that only allows reading."""
@@ -1047,12 +1056,13 @@ class Lan:
     url = None
     port = None
     error = None
+    lock = threading.Lock()
 
     @classmethod
     def start(cls, state):
         if cls.srv:
             return
-        ip = lan_ip()
+        ip = lan_address()
         if not ip:
             cls.error = 'No network connection found. Connect this PC to your Wi-Fi or network first.'
             return
@@ -1074,8 +1084,20 @@ class Lan:
             threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
 
     @classmethod
+    def follow_network(cls, state):
+        """Move to this PC's new address if it changed (another network, or only a VPN was up at the start)."""
+        with cls.lock:
+            if not cls.srv:
+                return
+            current = urlparse(cls.url).hostname
+            if lan_address(current) not in (current, None):
+                cls.stop()
+                cls.start(state)
+
+    @classmethod
     def set_enabled(cls, state, enabled):
-        cls.start(state) if enabled else cls.stop()
+        with cls.lock:
+            cls.start(state) if enabled else cls.stop()
         state.cfg['lan'] = bool(enabled and cls.srv)
         save_config(state.cfg)
         return cls.status()

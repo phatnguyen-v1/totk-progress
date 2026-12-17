@@ -213,6 +213,8 @@
   "setup.retry": "もう一度",
   "setup.ready": "完了！マップを読み込んでいます…",
   "setup.readyWarn": "完了。{warning}",
+  "setup.rebuild": "マップデータを作り直す",
+  "setup.rebuildHint": "ゲームファイルが変わったときなどに、マップ、名前、チャレンジ、装備をゲームファイルから作り直します（約 5～10 分）。セーブと設定はそのまま残ります。",
   "setup.version": "バージョン {v}",
   "setup.folder": " · 現在のフォルダー：{path}",
   "badge.saveOnly": "セーブフォルダーのみ",

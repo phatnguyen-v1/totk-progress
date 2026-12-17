@@ -121,10 +121,10 @@ LODS = ('02', '01', '00')
 SPLIT = {'00': 4}
 
 
-def build_tiles(romfs, out_dir, lods=LODS, progress=None):
+def build_tiles(romfs, out_dir, lods=LODS, progress=None, redraw=False):
     """Decode the chosen map tiles to out_dir/<layer>/<lod>/<col>-<row>.webp (a split level: <col>-<row>-<sx>-<sy>.webp,
     sx/sy the piece's column and row inside the tile). Tiles already there are kept, so adding a level later only
-    draws that level. Returns the number of tiles."""
+    draws that level; `redraw` draws them all again, replacing each one as it's ready. Returns the number of tiles."""
     import json
     from pathlib import Path
     out_dir = Path(out_dir)
@@ -145,7 +145,7 @@ def build_tiles(romfs, out_dir, lods=LODS, progress=None):
         n = SPLIT.get(lod, 1)
         pieces = [(out_dir / name / lod / (f'{col}-{row}.webp' if n == 1 else f'{col}-{row}-{sx}-{sy}.webp'), sx, sy)
                   for sy in range(n) for sx in range(n)]
-        if not all(dest.is_file() for dest, _, _ in pieces):
+        if redraw or not all(dest.is_file() for dest, _, _ in pieces):
             pieces[0][0].parent.mkdir(parents=True, exist_ok=True)
             w, h, px = decode_bntx(romfs.read(path))
             img = Image.frombytes('RGBA', (w, h), px).convert('RGB')
