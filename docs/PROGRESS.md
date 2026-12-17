@@ -16,13 +16,13 @@ Where the project stands, what was learned along the way, and what's next. Updat
   The setup page still says "about a minute", which was before the 3000 px tiles.
 - `uv run --no-project --with pytest --with-requirements requirements.txt python -m pytest tests` runs the tests.
 
-## Status (2026-12-16)
+## Status (2026-12-17)
 
 | | |
 |---|---|
-| Latest release | [v1.10.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.10.0) (PR #16), area names on the map and hints in the popups (first part of issue #15). Checked against the game files and 30 saves, in the browser, and by the owner in the game (every hint tried matched) |
-| Previous release | [v1.9.1](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.9.1) (PR #12), faster map: the collectible markers are drawn on one canvas instead of ~2,700 HTML elements. Browser test with every category on, surface: pan/zoom 144 fps (screen limit), slowest frame 14 ms, was ~83 fps with 1 frame in 20 over 42 ms and stutters to ~100 ms; a full marker redraw 14 ms, was 109 ms |
-| Release files | v1.10.0: `TotKProgressMap.exe` 24.9 MB, SHA-256 `6474c02043bbd6e1db9c6fd489c85fe98f323bd99c9c38b21f7c6e5782e306b5`; `TotKProgressMap-linux-x86_64` 43.1 MB, SHA-256 `1c18b7f9fa01baa991181cffd0dd335d0a32567cac3034d74068ae3a1573e652`. Both built by CI (Linux start-up smoke test passed); the exe starts and reports 1.10.0, and the same commit's CI build did a full first setup |
+| Latest release | [v1.10.1](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.10.1) (PR #19), phone view with a VPN, *Rebuild map data*, saves read only when they change |
+| Previous release | [v1.10.0](https://github.com/phatnguyen-v1/totk-progress/releases/tag/v1.10.0) (PR #16), area names on the map and hints in the popups (first part of issue #15). Checked against the game files and 30 saves, in the browser, and by the owner in the game (every hint tried matched) |
+| Release files | v1.10.1: `TotKProgressMap.exe` 24.9 MB, SHA-256 `21927c5bf90415a78108a134815fa32577cdecb1325e2b01783d4963381caa46`; `TotKProgressMap-linux-x86_64` 43.1 MB, SHA-256 `e563d29bb3b8658dae7578b9a9fa744478e1259e454efc459b43c2c88a81fdce`. Both built by CI (Linux start-up smoke test passed); the exe starts with v1.10.0 data and reports 1.10.1 |
 | VirusTotal | v1.8.0 not scanned yet. v1.6.0 exe: 2 of 71 (Bkav Pro, SecureAge), every major engine clean |
 | Release check | CI: both builds, Linux start-up smoke test. From source against the owner's save: upgrade from v1.7.0 data, Outfits tab, filters, Show on map on the surface and in the Depths. Not yet checked against a save with upgraded armor (the owner's saves are early) |
 | Tested on | TotK Recomp v0.3.13 with game 1.2.1, English (USen), saves on `F:`; game 1.4.3 (owner 2026-11-10; a Reddit user with Recomp 0.3.7 + 1.4.3). Linux: CI smoke test only |
