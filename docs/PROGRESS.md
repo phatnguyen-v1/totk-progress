@@ -2,6 +2,20 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
+## Small ports from the BotW app (2026-12-17, not released)
+
+- **Phone view with a VPN:** `lanaddr.py` and `winadapters.py` pick the address from the network adapters (a real card
+  with a router first, never a tunnel) instead of the outgoing address, which is the VPN's while one carries all
+  traffic. `Lan.follow_network` moves to the new address when the network changes (asked with each `/api/lan`).
+- **Saves read only when they change:** `filecache.py` keeps each slot's version and play time until the file's time or
+  size changes. 6 slots: 27 ms before, 0.4 ms now, on every 4-second poll.
+- **Rebuild map data** (Settings, `POST /api/setup/rebuild`): unlike an upgrade it draws the tiles again too
+  (`build_tiles(redraw=True)`), replacing each file once it's ready, so the map stays usable. `source.json` goes first,
+  so a rebuild cut short is finished on the next start.
+- Checked with the owner's 1.4.3 files: a damaged tile was repaired, map and quest data came out identical, 7 min 42 s.
+  The setup page still says "about a minute", which was before the 3000 px tiles.
+- `uv run --no-project --with pytest --with-requirements requirements.txt python -m pytest tests` runs the tests.
+
 ## Status (2026-12-16)
 
 | | |

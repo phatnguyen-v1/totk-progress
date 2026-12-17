@@ -102,7 +102,12 @@ For phones, allow the app's port (8787) in your firewall if you use one.
 **On your phone:** click the phone button at the bottom right of the map, *Turn on*, and scan the QR
 code (also in ⚙). Only phones and tablets on the **same Wi-Fi or network** as your PC can open it (not
 over mobile data). They get the same map, read-only: they can't change settings or anything on your PC (Windows
-may ask once to allow the app on private networks). It stays on until you turn it off.
+may ask once to allow the app on private networks). It stays on until you turn it off. A VPN on your PC doesn't get
+in the way: the address shown is the one on your own network.
+
+**Rebuild map data** (**⚙** → *2. Map and quest data*) builds the map, names, quests and outfits again from your game
+files, for example after they changed or if the map looks damaged. It takes about 5 to 10 minutes; the map keeps
+working meanwhile.
 
 The map starts with a few categories (shrines, lightroots, caves, Bubbul frogs, towers, Great Fairies,
 collectibles, armor chests) because all ~3,500 markers at once are slow; turn on more in the legend. Your choices (legend, filters, layer,

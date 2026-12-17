@@ -67,7 +67,7 @@ One `DATA_VERSION` bump (7 to 8) for names and hints; the other layers need anot
   This is new, not in the BotW app; drop it if you'd rather stay with a plain port.
 
 ### 4. Small ports (S)
-VPN fix, *Rebuild map data*, reading saves only when they change. Independent: can ship any time, even first.
+**Done (2026-12-17), on `feature/quick-fixes`.** VPN fix, *Rebuild map data*, reading saves only when they change. Independent: can ship any time, even first.
 
 ### Todo: live position (M, waits for #1148)
 - Done 2026-12-16: merged with v1.9.1, the mini map follows live, tested with a #1148 build, branch pushed.

@@ -211,6 +211,8 @@
   "setup.retry": "다시 시도",
   "setup.ready": "완료! 맵을 불러오는 중…",
   "setup.readyWarn": "완료. {warning}",
+  "setup.rebuild": "맵 데이터 다시 만들기",
+  "setup.rebuildHint": "게임 파일이 바뀌었을 때처럼 필요할 때 맵, 이름, 챌린지, 의상을 게임 파일에서 다시 만듭니다(약 5~10분). 세이브와 설정은 그대로 유지됩니다.",
   "setup.version": "버전 {v}",
   "setup.folder": " · 현재 폴더: {path}",
   "badge.saveOnly": "세이브 폴더만",

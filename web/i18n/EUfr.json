@@ -212,6 +212,8 @@
   "setup.retry": "Réessayer",
   "setup.ready": "Prêt ! Chargement de votre carte…",
   "setup.readyWarn": "Prêt. {warning}",
+  "setup.rebuild": "Reconstruire les données de la carte",
+  "setup.rebuildHint": "Reconstruit la carte, les noms, les quêtes et les tenues à partir de vos fichiers de jeu (5 à 10 minutes environ), par exemple s'ils ont changé. Vos sauvegardes et vos réglages restent tels quels.",
   "setup.version": "Version {v}",
   "setup.folder": " · dossier actuel : {path}",
   "badge.saveOnly": "Dossier de sauvegardes seul",

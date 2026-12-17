@@ -211,6 +211,8 @@
   "setup.retry": "Reintentar",
   "setup.ready": "¡Listo! Cargando tu mapa…",
   "setup.readyWarn": "Listo. {warning}",
+  "setup.rebuild": "Reconstruir los datos del mapa",
+  "setup.rebuildHint": "Vuelve a crear el mapa, los nombres, las misiones y los atuendos a partir de tus archivos del juego (entre 5 y 10 minutos), por ejemplo si han cambiado. Tus partidas y tus ajustes se quedan como están.",
   "setup.version": "Versión {v}",
   "setup.folder": " · carpeta actual: {path}",
   "badge.saveOnly": "Solo carpeta de partidas",
