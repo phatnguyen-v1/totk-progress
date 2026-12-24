@@ -44,6 +44,14 @@ fully upgraded), All.
 yet as a plain **?**: no name, no chest contents, no Korok puzzle. Things you've found keep their
 icons. All the **?** markers share one *Undiscovered* filter, so the filters can't give away what each one is.
 
+**Unexplored regions as the game's blueprint** (a checkbox in the map legend, off by default): regions of the Surface and
+the Sky whose Skyview Tower the save you're viewing hasn't activated look as they do on the game's own map before you get
+there. Activate a tower and its region appears once the game has saved. The Depths always show in full: the game files
+don't say how far a Lightroot lights the map. Markers, names and search stay as they are, and each phone or tablet has its
+own setting. The app draws the pictures from your game files the first time a save needs them: a few seconds, or up to
+about half a minute for a save without any towers. They are kept, usually 50 to 150 MB, until *Rebuild map data* replaces
+them.
+
 **Place names** show as you zoom in (the biggest places first, then Skyview Towers, shrines and Lightroots,
 then smaller places), on the layer you're looking at (sky, surface or Depths), hide where they would overlap, and can be
 turned off in the legend. The regions show on the zoomed-out map, and the game map's lakes, rivers, mountains, woods and
@@ -176,6 +184,10 @@ nothing is downloaded or sent about you or your game. Turn it off in **⚙** →
   `savefile.evaluate` runs against the save.
   `gamefiles.py` has small readers for the formats involved (zstd with the game's dictionaries,
   SARC, MSBT, BYML).
+- Unexplored regions (`towerreveal.py`): the game has each map tile ready for every combination of the towers that uncover
+  it, and names the versions by letters. Which tower a letter is comes from matching the tiles with the game's 15 tower
+  masks (`UI/Map/MainFieldOpenMask`). `/api/reveal?slot=…` says which version of each tile a save needs and has the missing
+  ones drawn. The page only asks while the setting is on.
 - `server.py` serves the page and `/api/slots`, `/api/progress?slot=latest|0-5`. "Latest" is the slot
   written most recently. It only reads the save folder, never writes to it.
 - `web/` is the map (Leaflet). World `(x, z)` maps to pixel `750 + x/8, 750 + z/8` on a 1500 px map;

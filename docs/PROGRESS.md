@@ -2,6 +2,34 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
+## Unreleased: unexplored regions as the game's blueprint (issue #21, 2026-12-24)
+
+A checkbox in the legend, off by default, as in botw-progress (its PR 21). `towerreveal.py`, `GET /api/reveal?slot=`,
+`syncReveal()` in `web/app.js`; phones may ask too and keep their own setting.
+
+- **The tiles:** `UI/Map/MainField/<layer>_<col>-<row>_<lod>_<letters>.bntx.zs` has one letter per tower that uncovers the
+  tile, T (on) or F (off). Every combination exists at every level for the Surface (G) and the Sky (S); the Depths (U) have
+  one version. So nothing is masked or blended: the page loads another file.
+- **Which tower a letter is:** the letters are the tile's towers in ascending `TowerNN` order. No game file says where the
+  masks `UI/Map/MainFieldOpenMask/G_OpenMask_<NN>` (135 px per tile) belong, so `place()` finds the spot where a mask
+  matches the pixels that single letters uncover. Takes 0.4 s, kept in `towers.json`. `S_OpenMask_*` are only island shapes.
+- **Leftovers in the files:** tiles 11-5, 11-6, 11-7 and 10-8 also have versions with another number of letters. The one
+  with as many letters as towers whose masks cover the tile is right. Tile 2-6 has two stray mask pixels of tower 9.
+- **Drawing:** only what a save needs, in processes below normal priority (decoding holds Python's GIL: 71 s in threads,
+  24 s in processes for a save without towers; other saves 2 to 6 s, all towers nothing). Kept in
+  `assets/tiles/reveal/<built>/`, 147 MB after about 18 different sets of towers. Only a rebuild cleans up: it gives the map
+  a new `built`, so the tiles are drawn again and the old folder goes.
+- **Also changed:** the server's listen queue is 128 instead of 5 (map tiles were refused, and stayed blank, when the PC was
+  busy; v1.10.1 too), and a save read during a rebuild no longer mixes old and new map data (`State._parsed`).
+- **Depths:** always whole. How far a Lightroot lights the map isn't in the game files, and a guess would look like a fact.
+- **Checked** with the owner's 1.4.3 files: each of the 15 towers alone uncovers its own region on both layers, and the
+  tower table agrees with a separate analysis of all 120 tiles. Every zoom step on every layer with no, some and all towers,
+  live saves, slot changes, reload, the phone view and the mini map layout. *Rebuild map data* with the setting on: 7 min 2 s,
+  no blank tile meanwhile. The packaged exe draws in 8 processes, all gone 3 s after quitting in the middle of it. Moving
+  and zooming (headless Edge, no frame limit, 4 runs each): 3.13 ms a frame in v1.10.1, 3.12 with the setting off, 3.09
+  with it on.
+- **Not checked:** game 1.2.1 (its files aren't unpacked on the test PC), Linux, side by side with the game's own map.
+
 ## v1.10.1: small ports from the BotW app (2026-12-17)
 
 - **Phone view with a VPN:** `lanaddr.py` and `winadapters.py` pick the address from the network adapters (a real card
