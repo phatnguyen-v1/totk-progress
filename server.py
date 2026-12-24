@@ -9,6 +9,7 @@ when possible), then it downloads the map data and builds the quest list from yo
 import argparse
 import json
 import mimetypes
+import multiprocessing
 import os
 import shutil
 import string
@@ -26,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 
 import gamelang
 import savefile
+import towerreveal
 from filecache import FileCache
 from lanaddr import lan_address
 from paths import APP_NAME, ASSETS, CONFIG, DATA, FROZEN, GAME_EXE, LOG, PORTABLE, PORTABLE_NOTE, VERSION, WEB, WINDOWS
@@ -481,23 +483,26 @@ class State:
         self.map_data = self.quests = self.logic = self.outfits = None
         self.cache = {}
         self.save_infos = FileCache(savefile.save_info)   # slot list: asked for every few seconds
+        self.tower_reveal = towerreveal.TowerReveal(ASSETS / 'tiles')
         self.job = {'running': False, 'progress': 0.0, 'message': '', 'error': None, 'done': False}
         self.reload()
 
     def reload(self):
-        """Re-read config, install folder and assets."""
+        """Re-read config, install folder and assets. The new data goes in all at once, with an empty cache of its own:
+        a request running meanwhile keeps the data and the cache it started with (_parsed)."""
         self.install = inspect(self.cfg['install_dir']) if self.cfg.get('install_dir') else None
         sd = self.save_override or (self.install or {}).get('save_dir')
-        self.save_dir = Path(sd) if sd else None
         mp = ASSETS / 'map_data.json'
-        self.map_data = json.loads(mp.read_text(encoding='utf-8')) if mp.is_file() else None
+        map_data = json.loads(mp.read_text(encoding='utf-8')) if mp.is_file() else None
         qfile = ASSETS / 'quests.json'
         qdata = json.loads(qfile.read_text(encoding='utf-8')) if qfile.is_file() else {}
-        self.quests, self.logic = qdata.get('quests'), qdata.get('logic')
         ofile = ASSETS / 'outfits.json'
-        self.outfits = json.loads(ofile.read_text(encoding='utf-8')).get('sets') if ofile.is_file() else None
+        outfits = json.loads(ofile.read_text(encoding='utf-8')).get('sets') if ofile.is_file() else None
         with self.lock:
-            self.cache.clear()
+            self.save_dir = Path(sd) if sd else None
+            self.map_data, self.outfits = map_data, outfits
+            self.quests, self.logic = qdata.get('quests'), qdata.get('logic')
+            self.cache = {}
 
     def ready(self):
         return bool(self.save_dir) and self.map_data is not None and have_assets()
@@ -574,7 +579,7 @@ class State:
             traceback.print_exc()
 
     UI_PREFS = {'off', 'known', 'mode', 'layer', 'tab', 'slot', 'qmode', 'qtargets', 'qstarts', 'qopen', 'omode', 'oopen',
-                'mystery', 'updateSkip'}
+                'mystery', 'reveal', 'updateSkip'}
 
     def set_prefs(self, values):
         """View settings of the page (legend, filters, layer, tab, ...), kept in config.json so they survive
@@ -713,21 +718,42 @@ class State:
         return max(ok, key=lambda s: (s['mtime'], s['playtime']))['slot'] if ok else None
 
     def progress(self, slot):
-        f = self.save_dir / f'slot_{slot:02d}' / 'progress.sav'
+        return self._parsed(slot)[0]
+
+    def reveal(self, slot):
+        """The map tiles for the towers this save has activated (TowerReveal.status). Asked for only while the page's
+        setting is on."""
+        result, map_data = self._parsed(slot)
+        on = towerreveal.active(map_data or {}, result['done']['skyview_tower'])
+        install = (self.install or {}).get('path') or ''
+
+        def open_romfs():
+            import gamefiles
+            return gamefiles.Romfs(Path(install) / 'romfs')
+
+        return self.tower_reveal.status(open_romfs, on, may_draw=not self.job['running'])
+
+    def _parsed(self, slot):
+        """(the slot's parsed save, the map data it was parsed with). The done lists follow that map data item by item,
+        so they only go with it, not with what a rebuild loaded since (reload)."""
+        with self.lock:
+            save_dir, cache = self.save_dir, self.cache
+            map_data, quests, logic, outfits = self.map_data, self.quests, self.logic, self.outfits
+        f = save_dir / f'slot_{slot:02d}' / 'progress.sav'
         st = f.stat()
         key = (st.st_mtime_ns, st.st_size)
         with self.lock:
-            hit = self.cache.get(slot)
+            hit = cache.get(slot)
             if hit and hit[0] == key:
-                return hit[1]
+                return hit[1], map_data
         last = None
         for _ in range(5):  # the game may be writing the file: retry on a torn read
             try:
-                result = savefile.parse(f, self.map_data)
-                if self.quests:
-                    result['quests'] = savefile.parse_quests(f, self.quests, self.logic)
-                if self.outfits:
-                    result['outfits'], result['materials'] = savefile.parse_outfits(f, self.outfits)
+                result = savefile.parse(f, map_data)
+                if quests:
+                    result['quests'] = savefile.parse_quests(f, quests, logic)
+                if outfits:
+                    result['outfits'], result['materials'] = savefile.parse_outfits(f, outfits)
                 break
             except (savefile.SaveError, struct.error, OSError) as e:
                 last = e
@@ -736,8 +762,8 @@ class State:
             raise savefile.SaveError(f'could not read slot {slot}: {last}')
         result.update(slot=slot, mtime=st.st_mtime)
         with self.lock:
-            self.cache[slot] = (key, result)
-        return result
+            cache[slot] = (key, result)
+        return result, map_data
 
 
 # ---------------------------------------------------------------- folder picker
@@ -948,19 +974,19 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json({'view': Ui.view, 'window': Ui.window is not None})
                 elif p == '/api/setup':
                     self.send_json(state.setup_status(with_candidates=q.get('scan', ['0'])[0] == '1'))
-                elif p in ('/api/slots', '/api/progress') and not state.ready():
+                elif p in ('/api/slots', '/api/progress', '/api/reveal') and not state.ready():
                     self.send_json({'error': 'setup required', 'setup': True}, 409)
                 elif p == '/api/slots':
                     self.send_json({'save_dir': None if remote else str(state.save_dir), 'latest': state.latest_slot(),
                                     'slots': state.slots(),
                                     'job': state.job})
-                elif p == '/api/progress':
+                elif p in ('/api/progress', '/api/reveal'):
                     slot = q.get('slot', [''])[0]
                     slot = state.latest_slot() if slot in ('', 'latest') else int(slot)
                     if slot is None:
                         self.send_json({'error': 'no readable save yet'}, 404)
                     else:
-                        self.send_json(state.progress(slot))
+                        self.send_json(state.reveal(slot) if p == '/api/reveal' else state.progress(slot))
                 elif p == '/data/map_data.json':
                     self.send_file(ASSETS / 'map_data.json', cache=True)
                 elif p == '/data/quests.json':
@@ -985,7 +1011,7 @@ def make_handler(state, server_ref, remote=False):
         def remote_get_allowed(self, p):
             """Phones and other devices on the network only read: the page, the map data and the progress."""
             if p.startswith('/api/'):
-                return p in ('/api/ping', '/api/setup', '/api/slots', '/api/progress', '/api/prefs', '/api/i18n')
+                return p in ('/api/ping', '/api/setup', '/api/slots', '/api/progress', '/api/reveal', '/api/prefs', '/api/i18n')
             return True
 
         def do_POST(self):
@@ -1046,6 +1072,9 @@ class Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR would let a second copy share the port. On Linux it doesn't, and without it a
     # restart right after quitting can find the port still held by closed connections.
     allow_reuse_address = not WINDOWS
+    # Connections that may wait to be accepted. With socketserver's 5 a page asking for all its map tiles while this PC
+    # is busy (drawing tiles, the game) had some refused, and they stayed blank.
+    request_queue_size = 128
     daemon_threads = True
 
 
@@ -1185,6 +1214,7 @@ def main():
     elif args.browser or not run_window(srv, url):
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
         serve(srv)
+    state.tower_reveal.close()
     print('Stopped.')
 
 
@@ -1245,4 +1275,5 @@ def focus_running(port, url):
         webbrowser.open(url)
 
 if __name__ == '__main__':
+    multiprocessing.freeze_support()   # the packaged app starts itself again to draw map tiles (towerreveal)
     main()

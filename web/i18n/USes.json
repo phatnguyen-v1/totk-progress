@@ -3,6 +3,7 @@
   "settings": "Configuración",
   "legend.hint": "Haz clic en un marcador para ver los detalles",
   "cat.skyview_tower": "Torres de mapeo",
+  "reveal.hint": "Las regiones de la superficie y del cielo cuya torre de mapeo no está activada en esta partida muestran el plano del juego. El subsuelo se ve siempre entero: los archivos del juego no dicen hasta dónde ilumina el mapa una raíz. Los marcadores, los nombres y la búsqueda no cambian.",
   "cat.talus": "Talus",
   "cat.gleeok": "Gleeoks",
   "cat.treasure_chest": "Otros cofres de tesoro",

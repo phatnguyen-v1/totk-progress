@@ -1,7 +1,9 @@
-"""The phone view's address, the slot list's reading and Rebuild map data, without a network, saves or game files."""
+"""The phone view's address, the slot list's reading, Rebuild map data and the towers' regions, without a network, saves or game files."""
 import json
 import threading
 import types
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -162,3 +164,116 @@ def test_tiles_already_there_are_drawn_again_only_when_asked(tmp_path, monkeypat
     maptiles.build_tiles(types.SimpleNamespace(read=lambda _path: b''), tmp_path, redraw=redraw)
 
     assert tile.read_bytes() == expected
+
+
+TOWERS = [{'internal_name': 'Tower01'}, {'internal_name': 'Tower03'}]
+
+
+@pytest.fixture
+def played(tmp_path, monkeypatch):
+    """A State whose slot 3 has the second of TOWERS (Tower03) activated."""
+    monkeypatch.setattr(server, 'ASSETS', tmp_path / 'assets')
+    monkeypatch.setattr(server, 'CONFIG', tmp_path / 'config.json')
+    (tmp_path / 'slot_03').mkdir()
+    (tmp_path / 'slot_03' / 'progress.sav').write_bytes(b'save')
+    (tmp_path / 'assets' / 'tiles').mkdir(parents=True)
+    (tmp_path / 'assets' / 'tiles' / 'meta.json').write_text('{}')
+    write_towers(tmp_path, TOWERS)
+    # what a save gives: a flag per tower, in the order of the map data
+    monkeypatch.setattr(savefile, 'parse', lambda _f, map_data: {'done': {
+        'skyview_tower': [t['internal_name'] == 'Tower03' for t in map_data['skyview_towers']]}})
+    monkeypatch.setattr(savefile, 'save_info', lambda _f: {'version_id': 1, 'playtime': 1})
+    return State(save_override=str(tmp_path))
+
+
+def write_towers(tmp_path, towers):
+    (tmp_path / 'assets' / 'map_data.json').write_text(json.dumps({'skyview_towers': towers}))
+
+
+class AskedFor:
+    """In place of TowerReveal: the towers and the leave to draw it was asked with."""
+
+    def __init__(self):
+        self.asked = []
+
+    def status(self, _open_romfs, on, may_draw):
+        self.asked.append((on, may_draw))
+        return {'ready': True, 'set': '1', 'tiles': {}}
+
+
+@pytest.mark.parametrize('running', [False, True])
+def test_the_reveal_is_for_the_towers_the_save_has_activated(played, running):
+    played.tower_reveal = AskedFor()
+    played.job = {'running': running}
+
+    assert played.reveal(3) == {'ready': True, 'set': '1', 'tiles': {}}
+    assert played.tower_reveal.asked == [(1 << 2, not running)]
+
+
+def test_a_save_read_across_a_rebuild_goes_with_the_data_it_was_read_with(played, tmp_path, monkeypatch):
+    """The rebuild ends while the save is being read: that answer is the old data's, the next one the new data's."""
+    parse, played.tower_reveal = savefile.parse, AskedFor()
+
+    def rebuilt_meanwhile(f, map_data):
+        result = parse(f, map_data)
+        monkeypatch.setattr(savefile, 'parse', parse)
+        write_towers(tmp_path, TOWERS[::-1])
+        played.reload()
+        return result
+
+    monkeypatch.setattr(savefile, 'parse', rebuilt_meanwhile)
+    played.reveal(3)
+    played.reveal(3)
+
+    assert [on for on, _ in played.tower_reveal.asked] == [1 << 2, 1 << 2]
+    assert played.progress(3)['done']['skyview_tower'] == [True, False]
+
+
+@pytest.fixture
+def served(played):
+    """`played` over HTTP: get(path, remote) -> (status, answer)."""
+    servers = {}
+    for remote in (False, True):
+        servers[remote] = server.Server(('127.0.0.1', 0), server.make_handler(played, [None], remote=remote))
+        threading.Thread(target=servers[remote].serve_forever, daemon=True).start()
+
+    def get(path, remote=False):
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{servers[remote].server_port}{path}', timeout=10) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            return e.code, json.load(e)
+
+    yield get
+    for srv in servers.values():
+        srv.shutdown()
+        srv.server_close()
+
+
+@pytest.mark.parametrize('remote', [False, True])
+def test_the_page_and_a_phone_get_the_reveal(played, served, remote):
+    played.tower_reveal = AskedFor()
+
+    assert served('/api/reveal?slot=3', remote) == (200, {'ready': True, 'set': '1', 'tiles': {}})
+    assert served('/api/reveal?slot=latest', remote)[0] == 200
+
+
+def test_the_reveal_before_setup_or_of_a_failed_drawing_is_an_error(played, served):
+    class Fails:
+        def status(self, *_args, **_kw):
+            raise ValueError('OSError: disk full')
+
+    played.tower_reveal = Fails()
+    assert served('/api/reveal?slot=3') == (500, {'error': 'OSError: disk full'})
+    played.map_data = None
+    assert served('/api/reveal?slot=3')[0] == 409
+
+
+def test_reading_the_progress_asks_nothing_of_the_reveal(played, served):
+    played.tower_reveal = None
+
+    assert served('/api/progress?slot=3')[0] == 200
+
+
+def test_the_setting_is_kept(state):
+    assert state.set_prefs({'reveal': True, 'other': 1}) == {'reveal': True}
