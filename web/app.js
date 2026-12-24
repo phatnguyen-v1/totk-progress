@@ -214,6 +214,7 @@ const GameTiles = L.TileLayer.extend({
   // (Leaflet would take the new picture for a new tile and fade it in from nothing)
   _tileReady(coords, err, el) {
     const tile = this._tiles && this._tiles[this._tileCoordsToKey(coords)];
+    if (err && el.src.includes('/tiles/reveal/')) revealLost();
     if (err || !tile || !tile.loaded) L.TileLayer.prototype._tileReady.call(this, coords, err, el);
   },
 });
@@ -293,6 +294,12 @@ async function syncReveal() {
     if (e instanceof TypeError) revealTimer = setTimeout(syncReveal, POLL_MS);   // the app isn't running: keep the map as it is
     else showReveal(state.covered, state.revealSet, t('reveal.error', { error: tMsg(e.message) }));
   }
+}
+// A tile isn't there: the map was rebuilt while this page slept (a locked phone), and the app has dropped the old ones
+let revealLostTimer = null;
+function revealLost() {
+  clearTimeout(revealLostTimer);
+  revealLostTimer = setTimeout(syncReveal, REVEAL_POLL_MS);
 }
 async function setupBaseMaps() {
   let meta = null;
