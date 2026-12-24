@@ -188,6 +188,12 @@ taken from your files; the app's own SVG icons (`web/icons/`) are used when they
 Korok puzzle types and routes come from the game's placement data too. Nothing is downloaded, and
 nothing game-derived is shipped in this repository, so the app needs TotK Recomp's game files.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). The project is applying for it: releases are not signed yet. Team roles,
+the privacy policy and how to remove the app: [Code signing policy](docs/code-signing.md).
+
 ## License
 
 The code in this repository is under the [MIT License](LICENSE). It covers this project's own code
