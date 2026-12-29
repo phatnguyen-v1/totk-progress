@@ -159,7 +159,7 @@
       <label class="switch"><input type="checkbox" id="live-on"> <span data-i18n="live.switch">Follow Link live while you play</span></label>
       <label class="live-port" id="live-port-row"><span data-i18n="live.port">Port</span>
         <input type="number" id="live-port" min="1" max="65535" step="1" inputmode="numeric" value="7777"></label>
-      <p class="muted small" data-i18n-html="live.hint">Start TotK Recomp with its control port on: add <code>control = 7777</code> to <code>totk.ini</code> (section <code>[companion apps]</code>), or start <code>totk.exe</code> with <code>TOTK_CONTROL=7777</code> set. This app then asks the game where Link is, four times a second, on that port. Read-only and only on this PC: the port only answers this computer and can't change anything in the game. Without it, the map shows where you were at the last save.</p>
+      <p class="muted small" data-i18n-html="live.hint">In TotK Recomp, press <b>F1</b> and turn on <b>Connection for map apps</b> (<b>Game</b> tab, under Companion apps); versions without that switch can't do this. The map then asks the game where Link is, four times a second. Read-only and only on this PC: other devices can't reach the game this way, and nothing in it can be changed. If you set another port with <code>control</code> in <code>totk.ini</code>, enter it here too. Without it, the map shows where you were at the last save.</p>
       <div id="live-msg" class="muted small"></div>
     </div>
 

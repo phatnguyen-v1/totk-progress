@@ -740,9 +740,10 @@ async function pollLive() {
   } catch { setLive(null, 'missing'); }
   if (state.liveOn) liveTimer = setTimeout(pollLive, state.live ? LIVE_MS : LIVE_IDLE_MS);
 }
+let liveErrorUntil = 0;   // a refused port's message stays this long: the next update is only 250 ms away
 function renderLiveStatus() {
   const el = $('#live-msg');
-  if (el) el.textContent = t('live.status.' + state.liveReason, { port: state.livePort });
+  if (el && Date.now() >= liveErrorUntil) el.textContent = t('live.status.' + state.liveReason, { port: state.livePort });
   const box = $('#live-port');
   if (box && document.activeElement !== box) box.value = state.livePort;
 }
@@ -1309,13 +1310,16 @@ $('#live-port').onchange = async e => {
   try {
     const r = await post('/api/live', { port });
     state.livePort = r.port;
+    liveErrorUntil = 0;
     pollLive();
   } catch (err) {
+    liveErrorUntil = Date.now() + 6000;
     $('#live-msg').textContent = tMsg(err.message);
   }
 };
 $('#live-on').onchange = e => {
   state.liveOn = e.target.checked;
+  liveErrorUntil = 0;
   store.set('live', state.liveOn);
   pollLive();
 };

@@ -119,32 +119,6 @@ interface switches with it. The interface translations (`web/i18n`) are drafts: 
 pull requests. Game terms in them (Korok seeds, Skyview Towers, quest categories, ...) are taken from the
 game's own text where it has one.
 
-### Live position
-
-Without anything else, Link's arrow is where the game last saved. To have it follow him while you play, start
-TotK Recomp with its control port on, the same local endpoint Savage Wind has: add this to `totk.ini`
-
-```ini
-[companion apps]
-control = 7777
-```
-
-or start the game with the environment variable set (PowerShell, in the game folder):
-
-```powershell
-$env:TOTK_CONTROL = '7777'; .\totk.exe
-```
-
-The map then asks the game where Link is and which way he faces, four times a second, and turns the arrow to match.
-The port listens on `127.0.0.1` only and only answers read-only commands; the app only ever sends `help`, `pos` and,
-where the socket has it, `x-scene`. **⚙** → *Live position* switches it off or sets another port. This needs a TotK
-Recomp build with the control socket (`docs/control.md` in the recomp).
-
-Inside a shrine the game gives the shrine's own coordinates, which mean nothing on the map. TotK Recomp's socket
-can't tell yet that Link is in one; a socket that also answers `x-scene` (such as
-[totk-live-bridge](https://github.com/eUnisk/totk-live-bridge), on port 7778) names the shrine, and the map then
-shows Link at its entrance.
-
 The window uses Microsoft Edge WebView2, which comes with Windows 10 and 11;
 without it the app uses your browser instead and you stop it with **⚙** → *Quit app*.
 Settings and the data built from your game files are kept in `%LOCALAPPDATA%\TotKProgressMap`; delete that folder to reset.
@@ -155,6 +129,27 @@ the window's browser data then live in that folder, and **⚙** shows the folder
 already have, copy the contents of `%LOCALAPPDATA%\TotKProgressMap` into that folder first. If the folder can't be
 written to (e.g. inside `Program Files`), the app ignores `portable.txt` and uses the normal folder (`app.log` says
 why).
+
+### Live position
+
+Normally Link's arrow is where the game last saved. The map can also follow him while you play:
+
+1. In TotK Recomp, press **F1** and turn on **Connection for map apps** (**Game** tab, under *Companion apps*).
+2. That's all: the map asks the game where Link is and which way he faces, four times a second, and turns the arrow to
+   match. **⚙** → *Live position* says whether it's connected and switches it off.
+
+This needs a TotK Recomp version with that switch, which is newer than 0.6.0-rc3. Without it, the map works from your
+saves as before.
+
+The connection stays on your PC (`127.0.0.1`, port 7777) and only reads: the app sends `help`, `pos` and, where the
+other side has it, `x-scene`, and nothing in the game can be changed through it. For another port, set `control = <port>`
+under `[companion apps]` in `totk.ini` and enter the same number in **⚙** → *Live position*. The protocol is in TotK
+Recomp's [docs/control.md](https://github.com/valentderah/totk-pc-recomp/blob/dev/docs/control.md).
+
+Inside a shrine the game gives the shrine's own coordinates, which mean nothing on the map, and TotK Recomp can't tell
+yet that Link is in one: the arrow is in the wrong place until he comes out. A connection that also answers `x-scene`
+(such as [totk-live-bridge](https://github.com/eUnisk/totk-live-bridge), a separate program, on port 7778) names the
+shrine, and the map then shows Link at its entrance.
 
 ## Run from source
 

@@ -8,10 +8,10 @@ Written 2026-12-15. Request: [totk-progress#15](https://github.com/phatnguyen-v1
 - Almost everything can be ported. Names, hints and new layers come from the game files, so they need nothing from
   TotK Recomp.
 - **Teleport can't be done now.** Recomp's control socket
-  ([PR #1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)) only reads (`help`, `pos`, `state`) and isn't
-  merged yet. The target arrow comes instead.
-- **Live position waits** until #1148 is merged (owner, 2026-12-15). It stays on `feature/live-position`; everything
-  else is built on `feature/issue-15`, branched from `main` (v1.9.1).
+  ([PR #1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)) only reads (`help`, `pos`, `state`).
+  The target arrow comes instead.
+- **Live position:** #1148 was merged into TotK Recomp's `dev` on 2026-12-29, so `feature/live-position` can go into
+  `main`. Everything else was built on `feature/issue-15`, branched from `main` (v1.9.1).
 
 ## What can be ported
 
@@ -69,14 +69,15 @@ One `DATA_VERSION` bump (7 to 8) for names and hints; the other layers need anot
 ### 4. Small ports (S)
 **Done (2026-12-17), in v1.10.1.** VPN fix, *Rebuild map data*, reading saves only when they change. Independent: can ship any time, even first.
 
-### Todo: live position (M, waits for #1148)
+### Todo: live position (M)
 - Done 2026-12-16: merged with v1.9.1, the mini map follows live, tested with a #1148 build, branch pushed.
+- Done 2026-12-30, after #1148 was merged: merged with v1.10.1, the help texts name the F1 switch, texts in every
+  language, tests (`tests/test_live.py`).
 - Make the target arrow follow the live position. Recomp reports the way **Link** faces, not the
   camera, so "up" on the arrow will mean ahead of Link.
-- Add the new texts to every file in `web/i18n/`; the branch only has English.
 - **Watch:** inside a shrine the position is the shrine's own, so Link would show in the wrong place. eUnisk's
   shrine handling covers this, but only with their bridge (`x-scene`). See "Upstream".
-- eUnisk builds on this branch: their PRs go into `feature/live-position`, not `main`.
+- eUnisk builds on this branch: their PRs go into `feature/live-position`, and into `main` once it's merged.
 
 ### Later: the tooling
 uv, Ruff, ty, the `src/` layout and semantic-release help us, not players, and moving every file would break eUnisk's
@@ -94,7 +95,7 @@ PRs. Do it after those are merged. Until then, only add pytest for the new modul
 
 ## Upstream (TotK Recomp)
 
-1. **Get #1148 merged first, unchanged.** It was recommended for the next release again on 15 Dec. Adding a command
+1. **Done (2026-12-29): #1148 merged, unchanged.** It was recommended for the next release again on 15 Dec. Adding a command
    now would restart the review.
 2. **Then a small read-only follow-up:** add the scene (`MainField` or the shrine) to `pos`, which fixes the shrine
    problem for everyone. The camera direction would also let the arrow work as in BotW.

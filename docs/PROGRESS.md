@@ -2,6 +2,19 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
+## Live position (not released yet)
+
+- Link's arrow follows him while you play: `server.LiveGame` asks TotK Recomp's control socket (`pos` on
+  `127.0.0.1:7777`) four times a second while a page wants it, `/api/live` passes it on, and `web/app.js` moves and
+  turns the arrow. Without an answer the map shows the last save, as before. The mini map follows live too.
+- The socket is our own PR to TotK Recomp ([#1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)), merged into
+  its `dev` on 2026-12-29 (`490d1ab6`). 0.6.0-rc3 doesn't have it: players need the next version.
+- Players turn it on with F1, *Game* tab, *Connection for map apps*. The hint in Settings uses that switch's exact name
+  in each language (`runtime/ui_text/<lang>.inc` there).
+- Known limit: inside a shrine the position is the shrine's own, and the socket can't say so. With `x-scene`
+  (totk-live-bridge) Link is shown at the entrance (PR #18 by eUnisk).
+- `tests/test_live.py`: the replies as `docs/control.md` has them, and the poller against a stand-in for the game.
+
 ## v1.10.1: small ports from the BotW app (2026-12-17)
 
 - **Phone view with a VPN:** `lanaddr.py` and `winadapters.py` pick the address from the network adapters (a real card
