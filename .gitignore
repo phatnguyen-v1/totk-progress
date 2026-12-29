@@ -6,6 +6,7 @@ assets/
 config.json
 app.log
 __pycache__/
+.pytest_cache/
 *.part
 .claude/
 # Build output

@@ -46,8 +46,13 @@ icons. All the **?** markers share one *Undiscovered* filter, so the filters can
 
 **Place names** show as you zoom in (the biggest places first, then Skyview Towers, shrines and Lightroots,
 then smaller places), on the layer you're looking at (sky, surface or Depths), hide where they would overlap, and can be
-turned off in the legend. Where markers sit on top of each other (a cave and its Bubbul frog, a chest on a
-Korok's rock), a click opens one list of all of them.
+turned off in the legend. The regions show on the zoomed-out map, and the game map's lakes, rivers, mountains, woods and
+ruins close in, in spoiler-free mode too. Where markers sit on top of each other (a cave and its Bubbul frog, a chest on
+a Korok's rock), a click opens one list of all of them.
+
+**Hints** in the popups of what you still miss: how a chest is hidden (in ice, sludge or sand, buried, hanging from a
+vine, held by a Flux Construct, locked until its enemies are beaten…), the cave or well a chest or shrine is in, the quest
+that opens a shrine, and the weapons a Hinox carries. An undiscovered **?** never shows any.
 
 **Mini map:** in the app window, the mini map button (bottom right of the map, next to the phone button) turns
 the window into a small map that stays on top of the game (bottom right of the screen, 360×360; move and resize
@@ -97,7 +102,12 @@ For phones, allow the app's port (8787) in your firewall if you use one.
 **On your phone:** click the phone button at the bottom right of the map, *Turn on*, and scan the QR
 code (also in ⚙). Only phones and tablets on the **same Wi-Fi or network** as your PC can open it (not
 over mobile data). They get the same map, read-only: they can't change settings or anything on your PC (Windows
-may ask once to allow the app on private networks). It stays on until you turn it off.
+may ask once to allow the app on private networks). It stays on until you turn it off. A VPN on your PC doesn't get
+in the way: the address shown is the one on your own network.
+
+**Rebuild map data** (**⚙** → *2. Map and quest data*) builds the map, names, quests and outfits again from your game
+files, for example after they changed or if the map looks damaged. It takes about 5 to 10 minutes; the map keeps
+working meanwhile.
 
 The map starts with a few categories (shrines, lightroots, caves, Bubbul frogs, towers, Great Fairies,
 collectibles, armor chests) because all ~3,500 markers at once are slow; turn on more in the legend. Your choices (legend, filters, layer,
@@ -203,6 +213,12 @@ for the formats and save flags. The map icons are the game's own map, item and c
 taken from your files; the app's own SVG icons (`web/icons/`) are used when they're not available.
 Korok puzzle types and routes come from the game's placement data too. Nothing is downloaded, and
 nothing game-derived is shipped in this repository, so the app needs TotK Recomp's game files.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). The project is applying for it: releases are not signed yet. Team roles,
+the privacy policy and how to remove the app: [Code signing policy](docs/code-signing.md).
 
 ## License
 

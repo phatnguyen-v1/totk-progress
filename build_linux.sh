@@ -8,7 +8,7 @@ PY="${PYTHON:-python3}"
 [ -x build/venv/bin/python ] || "$PY" -m venv build/venv
 . build/venv/bin/activate
 grep -v '^pywebview' requirements.txt > build/requirements-linux.txt
-python -m pip install --upgrade -r build/requirements-linux.txt pyinstaller
+python -m pip install --upgrade -r build/requirements-linux.txt pyinstaller -c constraints.txt
 python -m PyInstaller --noconfirm --clean --onefile \
   --name TotKProgressMap-linux-x86_64 \
   --add-data "web:web" \

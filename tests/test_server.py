@@ -1,0 +1,164 @@
+"""The phone view's address, the slot list's reading and Rebuild map data, without a network, saves or game files."""
+import json
+import threading
+import types
+
+import pytest
+
+import maptiles
+import savefile
+import server
+from server import Lan, State
+
+
+class FakeServer:
+    def __init__(self, address, _handler):
+        self.ip = address[0]
+        self.closed = threading.Event()
+
+    def serve_forever(self):
+        pass
+
+    def shutdown(self):
+        pass
+
+    def server_close(self):
+        self.closed.set()
+
+
+@pytest.fixture
+def lan(monkeypatch):
+    """The phone view turned on at 10.64.0.5, with servers that open no port."""
+    for name, value in (('srv', None), ('url', None), ('error', None), ('port', 8787)):
+        monkeypatch.setattr(Lan, name, value)
+    monkeypatch.setattr(server, 'Server', FakeServer)
+    monkeypatch.setattr(server, 'lan_address', lambda _current=None: '10.64.0.5')
+    Lan.start(None)
+    return Lan
+
+
+@pytest.mark.parametrize('address', ['10.64.0.5', None])
+def test_the_phone_view_stays_while_its_address_does_or_the_network_is_gone(lan, monkeypatch, address):
+    before = lan.srv
+    monkeypatch.setattr(server, 'lan_address', lambda _current=None: address)
+
+    lan.follow_network(None)
+
+    assert lan.srv is before
+
+
+def test_the_phone_view_moves_to_the_new_address(lan, monkeypatch):
+    before = lan.srv
+    monkeypatch.setattr(server, 'lan_address', lambda _current=None: '192.168.1.22')
+
+    lan.follow_network(None)
+
+    assert lan.srv.ip == '192.168.1.22'
+    assert '192.168.1.22' in lan.url
+    assert before.closed.wait(5)
+
+
+def test_a_phone_view_that_is_off_stays_off(lan):
+    lan.stop()
+
+    lan.follow_network(None)
+
+    assert lan.srv is None
+
+
+@pytest.fixture
+def state(tmp_path, monkeypatch):
+    """A State with a data folder of its own and no game set up."""
+    monkeypatch.setattr(server, 'ASSETS', tmp_path / 'assets')
+    monkeypatch.setattr(server, 'CONFIG', tmp_path / 'config.json')
+    (tmp_path / 'assets').mkdir()
+    return State()
+
+
+def test_the_slot_list_reads_a_save_only_when_it_changed(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, 'ASSETS', tmp_path / 'assets')
+    monkeypatch.setattr(server, 'CONFIG', tmp_path / 'config.json')
+    read = []
+
+    def save_info(path):
+        read.append(path.parent.name)
+        return {'version_id': 1, 'playtime': len(path.read_bytes())}
+
+    monkeypatch.setattr(savefile, 'save_info', save_info)
+    for n in (0, 1):
+        (tmp_path / f'slot_0{n}').mkdir()
+        (tmp_path / f'slot_0{n}' / 'progress.sav').write_bytes(b'one')
+    state = State(save_override=str(tmp_path))
+
+    state.slots()
+    state.slots()
+    assert read == ['slot_00', 'slot_01']
+
+    (tmp_path / 'slot_01' / 'progress.sav').write_bytes(b'three')
+    assert [s['playtime'] for s in state.slots()] == [3, 5]
+    assert read == ['slot_00', 'slot_01', 'slot_01']
+
+
+def test_rebuild_before_setup_is_refused(state):
+    with pytest.raises(ValueError, match='Set up the app first'):
+        state.rebuild()
+
+
+def set_up(state, monkeypatch, game=True):
+    info = {'path': '/games/totk', 'ok': True, 'game': game, 'notes': []}
+    state.install = info
+    monkeypatch.setattr(state, 'ready', lambda: True)
+    monkeypatch.setattr(server, 'inspect', lambda _folder: info)
+    started = []
+    monkeypatch.setattr(state, 'start_upgrade', lambda *a, **k: started.append(k))
+    return started
+
+
+def test_rebuild_draws_everything_again(state, monkeypatch):
+    started = set_up(state, monkeypatch)
+
+    state.rebuild()
+
+    assert started == [{'rebuild': True}]
+
+
+def test_rebuild_without_game_files_is_refused(state, monkeypatch):
+    started = set_up(state, monkeypatch, game=False)
+
+    with pytest.raises(ValueError, match='No TotK Recomp game files'):
+        state.rebuild()
+    assert started == []
+
+
+def test_rebuild_waits_for_a_running_job(state, monkeypatch):
+    started = set_up(state, monkeypatch)
+    state.job['running'] = True
+
+    with pytest.raises(ValueError, match='busy updating the map'):
+        state.rebuild()
+    assert started == []
+
+
+@pytest.mark.parametrize(('redraw', 'expected'), [(False, b'old'), (True, b'new')])
+def test_tiles_already_there_are_drawn_again_only_when_asked(tmp_path, monkeypatch, redraw, expected):
+    class Picture:
+        def convert(self, _mode):
+            return self
+
+        def save(self, path, *_args, **_kw):
+            path.write_bytes(b'new')
+
+    from PIL import Image
+    monkeypatch.setattr(Image, 'frombytes', lambda *_: Picture())
+    monkeypatch.setattr(maptiles, 'decode_bntx', lambda _data: (1, 1, b''))
+    code = next(iter(maptiles.LAYERS.values()))
+    monkeypatch.setattr(maptiles, 'pick_variants', lambda *_: {(code, '02', 0, 0): 'tile'})
+    layer = next(iter(maptiles.LAYERS))
+    tile = tmp_path / layer / '02' / '0-0.webp'
+    tile.parent.mkdir(parents=True)
+    tile.write_bytes(b'old')
+    (tmp_path / 'meta.json').write_text(json.dumps({'version': maptiles.TILES_VERSION}))
+
+    maptiles.build_tiles(types.SimpleNamespace(read=lambda _path: b''), tmp_path, redraw=redraw)
+
+    assert tile.read_bytes() == expected
