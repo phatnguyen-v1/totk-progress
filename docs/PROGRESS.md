@@ -4,6 +4,11 @@ Where the project stands, what was learned along the way, and what's next. Updat
 
 ## v1.11.0: live position (2026-12-31)
 
+- **Release check** (local Windows build): started in the folder of a v1.10.1 exe (portable, copies of saves). Settings
+  kept, nothing rebuilt (`DATA_VERSION` stays 8), `/api/progress` byte for byte the same. The blueprint for a save with
+  3 towers took 22 s and 50 MB. Live position against a stand-in socket: only `help` and `pos` sent. No page errors.
+  134 tests passed, 1 skipped (Linux only). README screenshots retaken with this build.
+
 - Link's arrow follows him while you play: `server.LiveGame` asks TotK Recomp's control socket (`pos` on
   `127.0.0.1:7777`) four times a second while a page wants it, `/api/live` passes it on, and `web/app.js` moves and
   turns the arrow. Without an answer the map shows the last save, as before. The mini map follows live too.

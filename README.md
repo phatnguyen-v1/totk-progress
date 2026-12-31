@@ -52,6 +52,8 @@ own setting. The app draws the pictures from your game files the first time a sa
 about half a minute for a save without any towers. They are kept, usually 50 to 150 MB, until *Rebuild map data* replaces
 them.
 
+![Unexplored regions as the game's blueprint, with three towers activated](docs/screenshots/unexplored.webp)
+
 **Place names** show as you zoom in (the biggest places first, then Skyview Towers, shrines and Lightroots,
 then smaller places), on the layer you're looking at (sky, surface or Depths), hide where they would overlap, and can be
 turned off in the legend. The regions show on the zoomed-out map, and the game map's lakes, rivers, mountains, woods and
