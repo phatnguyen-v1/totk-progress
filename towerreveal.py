@@ -1,6 +1,6 @@
 """The map as your Skyview Towers have uncovered it: which towers uncover each map tile of the Surface and the Sky, and
-the game's own tiles for the ones that aren't all uncovered. (The Depths have one version of each tile: the game
-lights them around the Lightroots itself, which this app doesn't do.)
+the game's own tiles for the ones that aren't all uncovered. The Depths have one version of each tile; what they need
+instead (depthsreveal.py) is kept along with these.
 
 The game has every tile in a version for each set of the towers that uncover it, with a letter per tower (T uncovered,
 F not), so nothing has to be blended: a region without its tower is a matter of which tile to show. The letters don't
@@ -13,7 +13,7 @@ Finding that place (letter_parts, mask_pieces, place) follows hyrule-progress's 
 same terms as this project's LICENSE.
 
 Tiles are drawn only when a save needs them, into tiles/reveal/<built>/<layer>/<lod>/<bits>/ (bit i: Tower<i + 1> is on;
-<built>: the map tiles they go with, so a rebuild draws them again), and kept.
+<built>: the map tiles they go with, so a rebuild draws them again), and kept. The Depths' grid is in grid/<lod>/ there.
 """
 import json
 import multiprocessing
@@ -26,6 +26,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
+import depthsreveal
 import gamefiles
 import maptiles
 
@@ -155,9 +156,13 @@ def _end_with_the_app():
 
 
 def _draw(tile, romfs=None):
-    """Draw one of `todo`: (romfs path, folder, lod, col, row). Returns its level."""
+    """Draw one of `todo`: (romfs path, folder, lod, col, row), or the Depths' grid (no path). Returns its level."""
     path, folder, lod, col, row = tile
-    maptiles.draw_tile(romfs or _worker_romfs, path, Path(folder), lod, col, row, method=2)
+    romfs = romfs or _worker_romfs
+    if path is None:
+        depthsreveal.draw_grid(romfs, Path(folder), lod)
+    else:
+        maptiles.draw_tile(romfs, path, Path(folder), lod, col, row, method=2)
     return lod
 
 
@@ -200,6 +205,25 @@ class TowerReveal:
         except (OSError, ValueError):
             return None
 
+    def kept_depths(self, built):
+        """depthsreveal.read_settings from an earlier drawing, or None."""
+        try:
+            return json.loads((self.dir / built / 'depths.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+
+    def keep(self, built, name, value):
+        kept = self.dir / built / name
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        tmp = kept.with_suffix('.part')
+        tmp.write_text(json.dumps(value), encoding='utf-8')
+        tmp.replace(kept)
+
+    def missing_grids(self, built):
+        """The levels whose grid is still to draw (its last piece is drawn last)."""
+        return [lod for lod in maptiles.LODS
+                if not (self.dir / built / 'grid' / lod / depthsreveal.grid_pieces(lod)[-1][0]).is_file()]
+
     def missing(self, built, tiles):
         """The tiles still to draw: [(layer, lod, col, row, bits)], the less detailed levels first."""
         def drawn(layer, lod, col, row, bits):   # its last piece is drawn last
@@ -209,19 +233,20 @@ class TowerReveal:
         return [t for t in todo if not drawn(*t)]
 
     def status(self, open_romfs, on, may_draw=True):
-        """{'ready': True, 'set': built, 'tiles': {'<col>-<row>': bits}} (uncovered) once every tile for the towers `on`
-        is there. Until then {'ready': False, 'progress': 0 to 1}, and they get drawn, or, while not `may_draw` (the app
+        """{'ready': True, 'set': built, 'tiles': {'<col>-<row>': bits} (uncovered), 'depths': depthsreveal.read_settings}
+        once every tile for the towers `on` is there. Until then {'ready': False, 'progress': 0 to 1}, and they get drawn, or, while not `may_draw` (the app
         is busy with the map), {'ready': False, 'progress': None}. Raises, once, when the last drawing failed.
         `open_romfs` gives the game files: only called to draw, as opening them reads their whole index."""
         with self.lock:
             built = self.built()
             if built is None:
                 return {'ready': False, 'progress': None}
-            towers = self.kept_towers(built)
-            if towers is not None:
+            towers, depths = self.kept_towers(built), self.kept_depths(built)
+            if towers is not None and depths is not None and not self.missing_grids(built):
                 tiles = uncovered(towers, on)
                 if not self.missing(built, tiles):
-                    return {'ready': True, 'set': built, 'tiles': {f'{c}-{r}': bits for (c, r), bits in tiles.items()}}
+                    return {'ready': True, 'set': built, 'tiles': {f'{c}-{r}': bits for (c, r), bits in tiles.items()},
+                            'depths': depths}
             if self.error:
                 error, self.error = self.error, None
                 raise ValueError(error)
@@ -250,12 +275,10 @@ class TowerReveal:
         towers = self.kept_towers(built)
         if towers is None:
             towers = tile_towers(romfs, versions)
-            kept = self.dir / built / 'towers.json'
-            kept.parent.mkdir(parents=True, exist_ok=True)
-            tmp = kept.with_suffix('.part')
-            tmp.write_text(json.dumps({f'{c}-{r}': ts for (c, r), ts in towers.items()}), encoding='utf-8')
-            tmp.replace(kept)
-        todo = []
+            self.keep(built, 'towers.json', {f'{c}-{r}': ts for (c, r), ts in towers.items()})
+        if self.kept_depths(built) is None:
+            self.keep(built, 'depths.json', depthsreveal.read_settings(romfs))
+        todo = [(None, str(self.dir / built / 'grid' / lod), lod, None, None) for lod in self.missing_grids(built)]
         for layer, lod, col, row, bits in self.missing(built, uncovered(towers, on)):
             path = versions[maptiles.LAYERS[layer], lod, col, row][letters_for(towers[col, row], bits)]
             todo.append((path, str(self.dir / built / layer / lod / str(bits)), lod, col, row))

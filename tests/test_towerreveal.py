@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
+import depthsreveal
 import gamefiles
 import maptiles
 import towerreveal
@@ -172,10 +173,27 @@ ALL = 1 << 2 | 1 << 4 | 1 << 8
 KINDS = 2 * len(maptiles.LODS)   # Surface and Sky at each level
 
 
+SETTINGS = {'scales': {}, 'extra': []}
+
+
+@pytest.fixture(autouse=True)
+def depths(monkeypatch):
+    monkeypatch.setattr(depthsreveal, 'read_settings', lambda _romfs: SETTINGS)
+
+
+class Drawn(list):
+    """The names of the tiles drawn; `grids`: the levels the Depths' grid was drawn at."""
+
+    def __init__(self):
+        super().__init__()
+        self.grids = []
+
+
 @pytest.fixture
 def drawn(monkeypatch):
     """Drawing a tile writes its empty pieces; the versions asked for are kept."""
-    names, lock = [], threading.Lock()
+    names, lock = Drawn(), threading.Lock()
+    grids = names.grids
 
     def draw_tile(romfs, path, folder, lod, col, row, method=4):
         with lock:
@@ -184,7 +202,14 @@ def drawn(monkeypatch):
         for name, _, _ in maptiles.pieces(lod, col, row):
             (folder / name).write_bytes(b'')
 
+    def draw_grid(romfs, folder, lod):
+        grids.append(lod)
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, _, _ in depthsreveal.grid_pieces(lod):
+            (folder / name).write_bytes(b'')
+
     monkeypatch.setattr(maptiles, 'draw_tile', draw_tile)
+    monkeypatch.setattr(depthsreveal, 'draw_grid', draw_grid)
     in_this_process(monkeypatch)
     return names
 
@@ -217,7 +242,7 @@ def until_done(reveal, game, on):
 def test_a_save_without_towers_gets_the_blueprint_everywhere(reveal, game, drawn, tmp_path):
     status = until_done(reveal, game, 0)
 
-    assert status == {'ready': True, 'set': '100', 'tiles': {f'{c}-{r}': 0 for c, r in SPOTS}}
+    assert status == {'ready': True, 'set': '100', 'tiles': {f'{c}-{r}': 0 for c, r in SPOTS}, 'depths': SETTINGS}
     assert len(drawn) == 120 * KINDS
     assert all('T' not in name for name in drawn)
     assert (tmp_path / 'reveal' / '100' / 'sky' / '02' / '0' / '5-4.webp').is_file()
@@ -234,6 +259,25 @@ def test_a_new_tower_draws_only_the_tiles_it_changes(reveal, game, drawn):
     assert tiles == {f'{c}-{r}': sum(1 << t - 1 for t in ts if t != 9) for (c, r), ts in game.towers.items() if 9 in ts}
     assert len(drawn) == len(changed) * KINDS
     assert 'G_05-05_02_TTF' in drawn
+
+
+def test_the_depths_grid_is_drawn_once(reveal, game, drawn, tmp_path):
+    until_done(reveal, game, 0)
+    until_done(reveal, game, ALL)
+
+    assert sorted(drawn.grids) == sorted(maptiles.LODS)
+    assert (tmp_path / 'reveal' / '100' / 'grid' / '00' / '3-3.webp').is_file()
+
+
+@pytest.mark.parametrize('gone', ['depths.json', 'grid/01/0-0.webp'])
+def test_what_the_depths_need_is_made_again_when_its_gone(reveal, game, drawn, tmp_path, gone):
+    """Also after an update from a version that only had the towers."""
+    until_done(reveal, game, ALL)
+    (tmp_path / 'reveal' / '100' / gone).unlink()
+
+    assert until_done(reveal, game, ALL)['depths'] == SETTINGS
+    assert (tmp_path / 'reveal' / '100' / gone).is_file()
+    assert drawn == []
 
 
 def test_with_every_tower_there_is_nothing_to_draw(reveal, game, drawn):
@@ -283,6 +327,7 @@ def test_a_failed_drawing_is_told_once_then_tried_again(reveal, game, monkeypatc
         raise FileNotFoundError(2, 'gone', 'C:/a/path')
 
     monkeypatch.setattr(maptiles, 'draw_tile', fail)
+    monkeypatch.setattr(depthsreveal, 'draw_grid', lambda *_: None)
     in_this_process(monkeypatch)
 
     with pytest.raises(ValueError, match='^FileNotFoundError: gone$'):
@@ -343,7 +388,7 @@ def test_every_language_has_the_settings_words(path):
     import server
     words, english = server.ui_strings(path.stem)['strings'], server.ui_strings('USen')['strings']
 
-    keys = ['view.title', 'reveal.name', 'reveal.what', 'reveal.depths', 'mystery.name', 'mystery.what', 'reveal.hint', 'reveal.drawing', 'reveal.error']
+    keys = ['view.title', 'reveal.name', 'reveal.what', 'mystery.name', 'mystery.what', 'reveal.hint', 'reveal.drawing', 'reveal.error']
     assert '{pct}' in words['reveal.drawing']
     assert '{error}' in words['reveal.error']
     assert path.stem == 'USen' or all(words[k] != english[k] for k in keys)

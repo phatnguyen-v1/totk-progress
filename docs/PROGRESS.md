@@ -5,9 +5,9 @@ Where the project stands, what was learned along the way, and what's next. Updat
 ## v1.11.0: live position (2026-12-31)
 
 - **Release check** (local Windows build): started in the folder of a v1.10.1 exe (portable, copies of saves). Settings
-  kept, nothing rebuilt (`DATA_VERSION` stays 8), `/api/progress` byte for byte the same. The blueprint for a save with
-  3 towers took 22 s and 50 MB. Live position against a stand-in socket: only `help` and `pos` sent. No page errors.
-  134 tests passed, 1 skipped (Linux only). README screenshots retaken with this build.
+  kept, nothing rebuilt (`DATA_VERSION` stays 8), `/api/progress` byte for byte the same. The pictures for a save with
+  3 towers took 22 s; with the Depths' grid 31 to 34 s, but with another game running on the PC. 52 MB. Live position against a stand-in socket: only `help` and `pos` sent. No page errors.
+  154 tests passed, 1 skipped (Linux only). README screenshots are from the build before the Depths were added.
 
 - Link's arrow follows him while you play: `server.LiveGame` asks TotK Recomp's control socket (`pos` on
   `127.0.0.1:7777`) four times a second while a page wants it, `/api/live` passes it on, and `web/app.js` moves and
@@ -32,7 +32,7 @@ A switch under *Map view* at the top of the legend, off by default, as in botw-p
 
 - **The tiles:** `UI/Map/MainField/<layer>_<col>-<row>_<lod>_<letters>.bntx.zs` has one letter per tower that uncovers the
   tile, T (on) or F (off). Every combination exists at every level for the Surface (G) and the Sky (S); the Depths (U) have
-  one version. So nothing is masked or blended: the page loads another file.
+  one version (below). So nothing is masked or blended there: the page loads another file.
 - **Which tower a letter is:** the letters are the tile's towers in ascending `TowerNN` order. No game file says where the
   masks `UI/Map/MainFieldOpenMask/G_OpenMask_<NN>` (135 px per tile) belong, so `place()` finds the spot where a mask
   matches the pixels that single letters uncover. Takes 0.4 s, kept in `towers.json`. `S_OpenMask_*` are only island shapes.
@@ -44,11 +44,24 @@ A switch under *Map view* at the top of the legend, off by default, as in botw-p
   a new `built`, so the tiles are drawn again and the old folder goes.
 - **Also changed:** the server's listen queue is 128 instead of 5 (map tiles were refused, and stayed blank, when the PC was
   busy; v1.10.1 too), and a save read during a rebuild no longer mixes old and new map data (`State._parsed`).
-- **Depths:** always whole. The app's texts said the game files don't tell how far a Lightroot lights the map; that was
-  wrong and is gone. `MinusFieldMapMaskParam` (in `Pack/Bootup`, `ModelSceneExtensionParam/Default`) has a scale per
-  Lightroot and 11 extra spots, and hyrule-progress 1.20.0 (`depthsmask.py`, MIT) draws the lit area from them. Could be
-  added here later.
-- **Credit:** finding where a mask goes follows hyrule-progress's `towerregions.py` (MIT); the notice is in `towerreveal.py`.
+- **Depths** (`depthsreveal.py`, `web/depths.js`; 2026-12-31): the game has one version of each tile and covers what isn't
+  lit. Read from its program (1.4.3), the shader `minus_field_map_mask` and the layout `PaAppMapMaskMinus_00`:
+  - A Lightroot's radius is the distance to the nearest other one (x/z, 10 km at most) times 0.5 lit or 0.3 unlit, times its
+    `PlusMetaballScale` / `MinusMetaballScale` (`MinusFieldMapMaskParam` in `Pack/Bootup`). The 11 extra spots
+    (`ExtendArrivalPointList`, 50 m to a unit of `Radius`) uncover once every Lightroot they link to is lit; no quest or flag.
+  - The mask is 500 x 400 pixels over x -5000..5000, z -4000..4000; its edge pixels go on outside. Each spot gives
+    `1.09 * exp(-k * distance)`, 0.5 at its radius. Uncovered = `3 * (clamp(lit + border - 0.5) - unlit^2)`, `border` growing
+    to 0.5 over the last 700 m. A second colour, a faint light around lit Lightroots, tints the grid at the edge.
+  - What isn't uncovered: colour (0, 4, 8) with the picture `UI/Map/MainField/Grid_<level>`, one per map tile, on it. The
+    layouts' colours are amounts of light, so that's `#002232` on screen: measured on an in-game screenshot of a menu, where
+    (255, 252, 198) shows as (254, 252, 227). Mixing is in light too.
+  - The page works out the mask (0.15 s, one more Lightroot 4 ms) and paints only the tiles with an edge in them; dark
+    ones never load the map's tile. On disk: `depths.json` and the grid, 1.6 MB, whatever the save.
+  - **Checked:** the game's own shader, translated and run on the real settings, gives the same mask to 0.00002 with 0, 1, 40
+    and 120 Lightroots lit. Every lit one is uncovered, no unlit one, and with all 120 lit the whole mask is.
+  - **Not checked:** side by side with the game's map.
+- **Credit:** finding where a mask goes follows hyrule-progress's `towerregions.py`, and the way to the Lightroots' settings
+  started from its `depthsmask.py` (both MIT); the notices are in `towerreveal.py` and `depthsreveal.py`.
 - **Checked** with the owner's 1.4.3 files: each of the 15 towers alone uncovers its own region on both layers, and the
   tower table agrees with a separate analysis of all 120 tiles. Every zoom step on every layer with no, some and all towers,
   live saves, slot changes, reload, the phone view and the mini map layout. *Rebuild map data* with the setting on: 7 min 2 s,

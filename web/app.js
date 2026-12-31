@@ -199,7 +199,7 @@ const overlays = {};
 const GameTiles = L.TileLayer.extend({
   // ?v=: a new URL after the tiles are redrawn, so the browser doesn't keep showing cached old tiles
   getTileUrl(c) { return `${this.folder(c.x, c.y - 1)}/${c.x}-${c.y - 1}.webp?v=${state.tileStamp}`; },
-  // the Depths have no regions to uncover: always the whole tile
+  // (the Depths have one version of each tile: depthsTiles)
   folder(col, row) {
     const { layerName, lod } = this.options, bits = layerName === 'depths' ? undefined : state.covered[`${col}-${row}`];
     return `/assets/tiles/${bits === undefined ? `${layerName}/${lod}` : `reveal/${state.revealSet}/${layerName}/${lod}/${bits}`}`;
@@ -226,6 +226,83 @@ const SplitTiles = GameTiles.extend({
     return `${this.folder(col, row)}/${col}-${row}-${c.x % n}-${y % n}.webp?v=${state.tileStamp}`;
   },
 });
+// The Depths with unexplored regions on: what the save's Lightroots haven't lit is covered here in the page, as the game
+// does it (depths.js). A tile is a box with its picture in it: the map's own, the dark grid, or both mixed.
+const depths = { mask: null, on: false, grids: {} };   // grids: 'lod/x-y': its pixels and the dark picture
+function loadPicture(src) {
+  return new Promise((done, fail) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => fail(new Error('no ' + src));
+    img.src = src;
+  });
+}
+function pixelsOf(img) {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+}
+function painted(px, paint) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = px;
+  const ctx = canvas.getContext('2d'), image = ctx.createImageData(px, px);
+  paint(image.data);
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+function depthsGrid(lod, piece) {
+  const key = `${state.revealSet}/grid/${lod}/${piece}`;
+  return depths.grids[key] = depths.grids[key] || loadPicture(`/assets/tiles/reveal/${key}.webp?v=${state.tileStamp}`).then(async img => {
+    const px = img.naturalWidth, pixels = pixelsOf(img);
+    const canvas = painted(px, out => DepthsMask.paint(out, null, pixels, px));
+    return { px, pixels, dark: URL.createObjectURL(await new Promise(done => canvas.toBlob(done))) };
+  }).catch(e => { delete depths.grids[key]; throw e; });
+}
+const depthsTiles = Base => Base.extend({
+  createTile(coords, done) {
+    const el = L.DomUtil.create('div', 'depths-tile');
+    el.done = err => { el.done = null; done(err, el); };
+    this.fill(el, coords);
+    return el;
+  },
+  refresh() { for (const { el, coords } of Object.values(this._tiles || {})) this.fill(el, coords); },
+  // Puts the picture for the current save into the box; the old one stays until the new one is there
+  async fill(el, coords) {
+    if (revealWait) return;   // showReveal calls again
+    const n = this.options.split || 1, size = 1000 / n, y = coords.y - n;
+    const x = -6000 + coords.x * size, z = -5000 + y * size, url = this.getTileUrl(coords);
+    const look = depths.on ? DepthsMask.look(depths.mask, x, z, size) : 'open';
+    const shows = look === 'open' ? url : `${look} ${state.revealSet} ${url}`;
+    if (el.shows === shows) return;
+    el.shows = shows;
+    try {
+      const grid = look === 'open' ? null : await depthsGrid(this.options.lod, `${coords.x % n}-${y % n}`);
+      let picture = await loadPicture(look === 'dark' ? grid.dark : url);
+      if (el.shows !== shows) return;
+      if (grid && look !== 'dark') {
+        const pixels = pixelsOf(picture);
+        picture = painted(grid.px, out => DepthsMask.paint(out, pixels, grid.pixels, grid.px, depths.mask, x, z, size));
+      }
+      el.replaceChildren(picture);
+      if (el.done) el.done();
+    } catch (e) {
+      if (el.shows !== shows) return;
+      el.shows = null;
+      if (look !== 'open') revealLost();
+      if (el.done) el.done(e);
+    }
+  },
+  _tileReady(coords, err, el) { L.GridLayer.prototype._tileReady.call(this, coords, err, el); },
+});
+const DepthsTiles = depthsTiles(GameTiles), DepthsSplitTiles = depthsTiles(SplitTiles);
+function showDepths(spots) {
+  depths.on = !!spots;
+  if (!spots) return;
+  depths.mask = depths.mask || DepthsMask.create();
+  depths.mask.set(spots);
+}
 // The 840 px tiles are added on top from this zoom on. Switched here, not with the layers' minZoom/maxZoom:
 // Leaflet rounds the zoom before checking those, so with quarter-step zooms both layers could be off at
 // once (e.g. 1.25 rounds to 1) and the map went black in places. The 300 px layer always stays underneath,
@@ -236,11 +313,12 @@ const FINE_ZOOM = 2.75, MAX_ZOOM = 4;
 function gameTileLayer(name) {
   const common = { layerName: name, tileSize: 125, minNativeZoom: 0, maxNativeZoom: 0, minZoom: -10, maxZoom: 10,
     noWrap: true, bounds: L.latLngBounds([[-1375, 0], [-125, 1500]]), keepBuffer: 4 };
-  const far = new GameTiles('', { ...common, lod: '02', zIndex: 1 });
-  const near = new GameTiles('', { ...common, lod: '01', zIndex: 2 });
+  const [Whole, Split] = name === 'depths' ? [DepthsTiles, DepthsSplitTiles] : [GameTiles, SplitTiles];
+  const far = new Whole('', { ...common, lod: '02', zIndex: 1 });
+  const near = new Whole('', { ...common, lod: '01', zIndex: 2 });
   const split = state.tileSplit && state.tileSplit['00'];
   const z = split && Math.log2(split);
-  const fine = split ? new SplitTiles('', { ...common, lod: '00', split, minNativeZoom: z, maxNativeZoom: z, zIndex: 3, keepBuffer: 2 }) : null;
+  const fine = split ? new Split('', { ...common, lod: '00', split, minNativeZoom: z, maxNativeZoom: z, zIndex: 3, keepBuffer: 2 }) : null;
   const group = L.layerGroup([far]);
   const toggle = (layer, want) => {
     if (want && !group.hasLayer(layer)) group.addLayer(layer);
@@ -254,20 +332,23 @@ function gameTileLayer(name) {
   return group;
 }
 map.on('zoomend', () => { const o = overlays[state.layer]; if (o && o.syncDetail) o.syncDetail(); });
-// ---------- unexplored regions as the blueprint (off by default) ----------
+// ---------- unexplored regions as the game shows them (off by default) ----------
 // The game has each tile ready for every set of towers; the app draws the ones this save needs (towerreveal.py) and
-// says which tiles to show instead of the whole ones. Nothing is asked for or drawn while the setting is off.
+// says which tiles to show instead of the whole ones, and which spots of the Depths are lit (depthsTiles). Nothing is
+// asked for or drawn while the setting is off.
 const REVEAL_POLL_MS = 500;
 let revealTimer = null, revealRun = 0, revealNote = '';
 // the page just opened with it on: no map yet rather than a glimpse of all of it
 let revealWait = state.reveal;
 function showRevealWait() {
-  map.getContainer().classList.toggle('reveal-wait', revealWait && state.layer !== 'depths');
+  map.getContainer().classList.toggle('reveal-wait', revealWait);
   renderRevealNote();
 }
-function showReveal(covered, set, note = '') {
+function showReveal(covered, set, lit, note = '') {
   state.covered = covered;
+  if (set !== state.revealSet) depths.grids = {};
   state.revealSet = set;
+  if (lit !== undefined) showDepths(lit);
   revealWait = false;
   setRevealNote(note);
   showRevealWait();
@@ -277,22 +358,21 @@ function setRevealNote(note) {
   revealNote = note;
   renderRevealNote();
 }
-// The line under the switch. The Depths have no blueprint (one version of each tile): there it says so instead.
-const revealText = () => revealNote || t(state.layer === 'depths' ? 'reveal.depths' : 'reveal.what');
+// The line under the switch
+const revealText = () => revealNote || t('reveal.what');
 function renderRevealNote() {
   const el = $('#reveal-note');
   if (!el) return;
   if (el.textContent !== revealText()) el.textContent = revealText();
-  el.closest('.view-opt').classList.toggle('na', state.layer === 'depths');
 }
 async function syncReveal() {
   clearTimeout(revealTimer);
   const run = ++revealRun;   // a newer call (another save, the switch) makes this one's answer worthless
-  if (!state.reveal) { showReveal({}, ''); return; }
+  if (!state.reveal) { showReveal({}, '', null); return; }
   try {
     const r = await getJSON('/api/reveal?slot=' + encodeURIComponent(state.slot));
     if (run !== revealRun) return;
-    if (r.ready) { showReveal(r.tiles, r.set); return; }
+    if (r.ready) { showReveal(r.tiles, r.set, r.depths); return; }
     setRevealNote(r.progress == null ? tMsg('Updating the map from your game files…')   // drawn once that's done
       : t('reveal.drawing', { pct: Math.round(r.progress * 100) }));
     showRevealWait();
@@ -300,7 +380,7 @@ async function syncReveal() {
   } catch (e) {
     if (run !== revealRun) return;
     if (e instanceof TypeError) revealTimer = setTimeout(syncReveal, POLL_MS);   // the app isn't running: keep the map as it is
-    else showReveal(state.covered, state.revealSet, t('reveal.error', { error: tMsg(e.message) }));
+    else showReveal(state.covered, state.revealSet, undefined, t('reveal.error', { error: tMsg(e.message) }));
   }
 }
 // A tile isn't there: the map was rebuilt while this page slept (a locked phone), and the app has dropped the old ones
@@ -1307,7 +1387,6 @@ async function poll() {
 // ---------- UI wiring ----------
 function setLayer(l) {
   state.layer = l; store.set('layer', l);
-  showRevealWait();
   for (const k in overlays) map.hasLayer(overlays[k]) && map.removeLayer(overlays[k]);
   overlays[l].addTo(map);
   if (overlays[l].syncDetail) overlays[l].syncDetail();

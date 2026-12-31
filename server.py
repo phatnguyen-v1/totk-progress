@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import depthsreveal
 import gamelang
 import savefile
 import towerreveal
@@ -952,8 +953,8 @@ class State:
         return self._parsed(slot)[0]
 
     def reveal(self, slot):
-        """The map tiles for the towers this save has activated (TowerReveal.status). Asked for only while the page's
-        setting is on."""
+        """The map tiles for the towers this save has activated (TowerReveal.status), and what its Lightroots light up of
+        the Depths ('depths': depthsreveal.spots). Asked for only while the page's setting is on."""
         result, map_data = self._parsed(slot)
         on = towerreveal.active(map_data or {}, result['done']['skyview_tower'])
         install = (self.install or {}).get('path') or ''
@@ -962,7 +963,10 @@ class State:
             import gamefiles
             return gamefiles.Romfs(Path(install) / 'romfs')
 
-        return self.tower_reveal.status(open_romfs, on, may_draw=not self.job['running'])
+        status = self.tower_reveal.status(open_romfs, on, may_draw=not self.job['running'])
+        if status['ready']:
+            status['depths'] = depthsreveal.spots(status['depths'], (map_data or {}).get('lightroots', []), result['done']['lightroot'])
+        return status
 
     def _parsed(self, slot):
         """(the slot's parsed save, the map data it was parsed with). The done lists follow that map data item by item,

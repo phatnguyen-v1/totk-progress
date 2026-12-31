@@ -167,11 +167,14 @@ def test_tiles_already_there_are_drawn_again_only_when_asked(tmp_path, monkeypat
 
 
 TOWERS = [{'internal_name': 'Tower01'}, {'internal_name': 'Tower03'}]
+LIGHTROOTS = [{'internal_name': f'CheckPoint00{i}', 'position': {'x': x, 'y': -500, 'z': 0}} for i, x in ((4, 0), (9, 1000))]
+# the second one lit: half of the way to the other, the first one covers 0.3 of it
+REVEALED = {'ready': True, 'set': '1', 'tiles': {}, 'depths': [[0, 0, 300, 0], [1000, 0, 500, 1]]}
 
 
 @pytest.fixture
 def played(tmp_path, monkeypatch):
-    """A State whose slot 3 has the second of TOWERS (Tower03) activated."""
+    """A State whose slot 3 has the second of TOWERS (Tower03) activated and the second of LIGHTROOTS lit."""
     monkeypatch.setattr(server, 'ASSETS', tmp_path / 'assets')
     monkeypatch.setattr(server, 'CONFIG', tmp_path / 'config.json')
     (tmp_path / 'slot_03').mkdir()
@@ -181,13 +184,13 @@ def played(tmp_path, monkeypatch):
     write_towers(tmp_path, TOWERS)
     # what a save gives: a flag per tower, in the order of the map data
     monkeypatch.setattr(savefile, 'parse', lambda _f, map_data: {'done': {
-        'skyview_tower': [t['internal_name'] == 'Tower03' for t in map_data['skyview_towers']]}})
+        'skyview_tower': [t['internal_name'] == 'Tower03' for t in map_data['skyview_towers']], 'lightroot': [False, True]}})
     monkeypatch.setattr(savefile, 'save_info', lambda _f: {'version_id': 1, 'playtime': 1})
     return State(save_override=str(tmp_path))
 
 
 def write_towers(tmp_path, towers):
-    (tmp_path / 'assets' / 'map_data.json').write_text(json.dumps({'skyview_towers': towers}))
+    (tmp_path / 'assets' / 'map_data.json').write_text(json.dumps({'skyview_towers': towers, 'lightroots': LIGHTROOTS}))
 
 
 class AskedFor:
@@ -198,7 +201,7 @@ class AskedFor:
 
     def status(self, _open_romfs, on, may_draw):
         self.asked.append((on, may_draw))
-        return {'ready': True, 'set': '1', 'tiles': {}}
+        return {'ready': True, 'set': '1', 'tiles': {}, 'depths': {'scales': {}, 'extra': []}}
 
 
 @pytest.mark.parametrize('running', [False, True])
@@ -206,7 +209,7 @@ def test_the_reveal_is_for_the_towers_the_save_has_activated(played, running):
     played.tower_reveal = AskedFor()
     played.job = {'running': running}
 
-    assert played.reveal(3) == {'ready': True, 'set': '1', 'tiles': {}}
+    assert played.reveal(3) == REVEALED
     assert played.tower_reveal.asked == [(1 << 2, not running)]
 
 
@@ -254,7 +257,7 @@ def served(played):
 def test_the_page_and_a_phone_get_the_reveal(played, served, remote):
     played.tower_reveal = AskedFor()
 
-    assert served('/api/reveal?slot=3', remote) == (200, {'ready': True, 'set': '1', 'tiles': {}})
+    assert served('/api/reveal?slot=3', remote) == (200, REVEALED)
     assert served('/api/reveal?slot=latest', remote)[0] == 200
 
 

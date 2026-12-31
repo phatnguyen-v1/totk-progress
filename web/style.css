@@ -69,7 +69,6 @@ select, input[type=search] {
 .view-ico { width: 22px; height: 22px; justify-self: center; color: #7fb8ff; }
 .view-opt b, .view-opt small { display: block; }
 .view-opt b { font-weight: 500; }
-.view-opt.na > svg, .view-opt.na input { opacity: .45; }   /* no effect on this layer (the Depths) */
 .view-opt small { color: var(--muted); font-size: 11.5px; }
 .view-opt input { appearance: none; margin: 0; width: 32px; height: 18px; border-radius: 9px; background: #3a444d; position: relative;
   cursor: pointer; transition: background .15s; }
@@ -83,6 +82,7 @@ select, input[type=search] {
 .names-ico { width: 24px; height: 22px; display: grid; place-items: center; font: 700 13px/1 Georgia, serif; color: #f6efdc;
   text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .mystery-note { color: var(--muted); font-size: 11.5px; margin: 2px 8px 0; line-height: 1.4; overflow-wrap: anywhere; }
+.leaflet-container .leaflet-tile-pane .depths-tile > * { display: block; width: 100%; height: 100%; }
 #map.reveal-wait .leaflet-tile-pane { visibility: hidden; }   /* syncReveal in app.js */
 
 .update { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px;

@@ -44,10 +44,10 @@ fully upgraded), All.
 yet as a plain **?**: no name, no chest contents, no Korok puzzle. Things you've found keep their
 icons. All the **?** markers share one *Undiscovered* filter, so the filters can't give away what each one is.
 
-**Unexplored regions as the game's blueprint** (*Unexplored regions* under *Map view*, off by default): regions of the Surface and
+**Unexplored regions as on the game's own map** (*Unexplored regions* under *Map view*, off by default): regions of the Surface and
 the Sky whose Skyview Tower the save you're viewing hasn't activated look as they do on the game's own map before you get
-there. Activate a tower and its region appears once the game has saved. The Depths always show in full, also around
-Lightroots you haven't lit. Markers, names and search stay as they are, and each phone or tablet has its
+there, and the Depths are dark except around the Lightroots it has lit. Activate a tower or light a Lightroot, and its
+area appears once the game has saved. Markers, names and search stay as they are, and each phone or tablet has its
 own setting. The app draws the pictures from your game files the first time a save needs them: a few seconds, or up to
 about half a minute for a save without any towers. They are kept, usually 50 to 150 MB, until *Rebuild map data* replaces
 them.
@@ -211,6 +211,9 @@ nothing is downloaded or sent about you or your game. Turn it off in **⚙** →
   it, and names the versions by letters. Which tower a letter is comes from matching the tiles with the game's 15 tower
   masks (`UI/Map/MainFieldOpenMask`). `/api/reveal?slot=…` says which version of each tile a save needs and has the missing
   ones drawn. The page only asks while the setting is on.
+- Unlit Depths (`depthsreveal.py`, `web/depths.js`): the game covers them itself, with a mask it works out from the
+  Lightroots. The page does the same arithmetic as the game's shader, with the settings and the grid from your game files,
+  so there are no extra map tiles to keep.
 - `server.py` serves the page and `/api/slots`, `/api/progress?slot=latest|0-5`. "Latest" is the slot
   written most recently. It only reads the save folder, never writes to it.
 - `web/` is the map (Leaflet). World `(x, z)` maps to pixel `750 + x/8, 750 + z/8` on a 1500 px map;
@@ -228,7 +231,7 @@ nothing game-derived is shipped in this repository, so the app needs TotK Recomp
 - [coenraadhuman](https://github.com/coenraadhuman), whose [hyrule-progress](https://github.com/coenraadhuman/hyrule-progress)
   showed regions without their tower as the game's blueprint first, and who suggested it here
   ([#21](https://github.com/phatnguyen-v1/totk-progress/issues/21)). How `towerreveal.py` finds each tower's region follows
-  their code (MIT License).
+  their code (MIT License), and their work on the Depths' Lightroots led to the settings that `depthsreveal.py` reads.
 - [eUnisk](https://github.com/eUnisk) for showing Link at a shrine's entrance
   ([#18](https://github.com/phatnguyen-v1/totk-progress/pull/18)), the closer zoom
   ([#5](https://github.com/phatnguyen-v1/totk-progress/pull/5)) and the fix for download managers grabbing the map tiles

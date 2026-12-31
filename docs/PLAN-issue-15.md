@@ -89,7 +89,7 @@ PRs. Do it after those are merged. Until then, only add pytest for the new modul
 |---|---|---|
 | v1.10.0 | Step 1: area names and hints | nothing |
 | v1.10.1 | Step 4: the small ports | nothing |
-| v1.11.0 | Live position, and unexplored regions as the blueprint (issue #21) | nothing: #1148 is in Recomp 0.6.0 |
+| v1.11.0 | Live position, and unexplored regions as on the game's map (issue #21) | nothing: #1148 is in Recomp 0.6.0 |
 | v1.12.0 | The rest of step 1 (services, dragons, moving lights) | nothing |
 | v1.13.0 | Steps 2 and 3 | nothing |
 
