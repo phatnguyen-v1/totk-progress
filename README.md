@@ -40,9 +40,19 @@ carry, and where to get it: the shop and its price (rupees, or poes at the Barga
 treasure chest. "Show on map" marks the shop or chest. Filters: Missing, Have, Upgrade (have it, not
 fully upgraded), All.
 
-**Spoiler-free mode** (the checkbox at the top of the map legend) shows everything you haven't found
+**Spoiler-free mode** (under *Map view* at the top of the map legend) shows everything you haven't found
 yet as a plain **?**: no name, no chest contents, no Korok puzzle. Things you've found keep their
 icons. All the **?** markers share one *Undiscovered* filter, so the filters can't give away what each one is.
+
+**Unexplored regions as on the game's own map** (*Unexplored regions* under *Map view*, off by default): regions of the Surface and
+the Sky whose Skyview Tower the save you're viewing hasn't activated look as they do on the game's own map before you get
+there, and the Depths are dark except around the Lightroots it has lit. Activate a tower or light a Lightroot, and its
+area appears once the game has saved. Markers, names and search stay as they are, and each phone or tablet has its
+own setting. The app draws the pictures from your game files the first time a save needs them: a few seconds, or up to
+about half a minute for a save without any towers. They are kept, usually 50 to 150 MB, until *Rebuild map data* replaces
+them.
+
+![Unexplored regions as the game's blueprint, with three towers activated](docs/screenshots/unexplored.webp)
 
 **Place names** show as you zoom in (the biggest places first, then Skyview Towers, shrines and Lightroots,
 then smaller places), on the layer you're looking at (sky, surface or Depths), hide where they would overlap, and can be
@@ -130,6 +140,27 @@ already have, copy the contents of `%LOCALAPPDATA%\TotKProgressMap` into that fo
 written to (e.g. inside `Program Files`), the app ignores `portable.txt` and uses the normal folder (`app.log` says
 why).
 
+### Live position
+
+Normally Link's arrow is where the game last saved. The map can also follow him while you play:
+
+1. In TotK Recomp, press **F1** and turn on **Connection for map apps** (**Game** tab, under *Companion apps*).
+2. That's all: the map asks the game where Link is and which way he faces, four times a second, and turns the arrow to
+   match. *Live* beside the *Link* button says it's connected; click it to see these steps again. **⚙** → *Live
+   position* switches it off.
+
+This needs TotK Recomp 0.6.0 or newer. With an older version, the map works from your saves as before.
+
+The connection stays on your PC (`127.0.0.1`, port 7777) and only reads: the app sends `help`, `pos` and, where the
+other side has it, `x-scene`, and nothing in the game can be changed through it. For another port, set `control = <port>`
+under `[companion apps]` in `totk.ini` and enter the same number in **⚙** → *Live position*. The protocol is in TotK
+Recomp's [docs/control.md](https://github.com/valentderah/totk-pc-recomp/blob/dev/docs/control.md).
+
+Inside a shrine the game gives the shrine's own coordinates, which mean nothing on the map, and TotK Recomp can't tell
+yet that Link is in one: the arrow is in the wrong place until he comes out. A connection that also answers `x-scene`
+(such as [totk-live-bridge](https://github.com/eUnisk/totk-live-bridge), a separate program, on port 7778) names the
+shrine, and the map then shows Link at its entrance.
+
 ## Run from source
 
 Needs Python 3.10+. Double-click `start.bat` (Linux: `sh start.sh`, which makes a `.venv` when the
@@ -176,6 +207,13 @@ nothing is downloaded or sent about you or your game. Turn it off in **⚙** →
   `savefile.evaluate` runs against the save.
   `gamefiles.py` has small readers for the formats involved (zstd with the game's dictionaries,
   SARC, MSBT, BYML).
+- Unexplored regions (`towerreveal.py`): the game has each map tile ready for every combination of the towers that uncover
+  it, and names the versions by letters. Which tower a letter is comes from matching the tiles with the game's 15 tower
+  masks (`UI/Map/MainFieldOpenMask`). `/api/reveal?slot=…` says which version of each tile a save needs and has the missing
+  ones drawn. The page only asks while the setting is on.
+- Unlit Depths (`depthsreveal.py`, `web/depths.js`): the game covers them itself, with a mask it works out from the
+  Lightroots. The page does the same arithmetic as the game's shader, with the settings and the grid from your game files,
+  so there are no extra map tiles to keep.
 - `server.py` serves the page and `/api/slots`, `/api/progress?slot=latest|0-5`. "Latest" is the slot
   written most recently. It only reads the save folder, never writes to it.
 - `web/` is the map (Leaflet). World `(x, z)` maps to pixel `750 + x/8, 750 + z/8` on a 1500 px map;
@@ -187,6 +225,22 @@ for the formats and save flags. The map icons are the game's own map, item and c
 taken from your files; the app's own SVG icons (`web/icons/`) are used when they're not available.
 Korok puzzle types and routes come from the game's placement data too. Nothing is downloaded, and
 nothing game-derived is shipped in this repository, so the app needs TotK Recomp's game files.
+
+## Thanks
+
+- [coenraadhuman](https://github.com/coenraadhuman), whose [hyrule-progress](https://github.com/coenraadhuman/hyrule-progress)
+  showed regions without their tower as the game's blueprint first, and who suggested it here
+  ([#21](https://github.com/phatnguyen-v1/totk-progress/issues/21)). How `towerreveal.py` finds each tower's region follows
+  their code (MIT License), and their work on the Depths' Lightroots led to the settings that `depthsreveal.py` reads.
+- [eUnisk](https://github.com/eUnisk) for showing Link at a shrine's entrance
+  ([#18](https://github.com/phatnguyen-v1/totk-progress/pull/18)), the closer zoom
+  ([#5](https://github.com/phatnguyen-v1/totk-progress/pull/5)) and the fix for download managers grabbing the map tiles
+  ([#4](https://github.com/phatnguyen-v1/totk-progress/pull/4)).
+- [valentderah](https://github.com/valentderah) and the [TotK Recomp](https://github.com/valentderah/totk-pc-recomp)
+  project, for the port itself and for taking in the read-only connection the live position uses
+  ([#1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)).
+- [ali-ee](https://github.com/ali-ee), whose [BotW fork](https://github.com/ali-ee/botw-progress) showed area names
+  first, and [Hyrule Compass](https://github.com/Talha-Gencan/Hyrule-Compass) by Talha-Gencan for the idea of the hints.
 
 ## Code signing policy
 

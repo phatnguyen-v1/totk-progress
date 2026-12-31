@@ -2,6 +2,76 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
+## v1.11.0: live position (2026-12-31)
+
+- **Release check** (local Windows build): started in the folder of a v1.10.1 exe (portable, copies of saves). Settings
+  kept, nothing rebuilt (`DATA_VERSION` stays 8), `/api/progress` byte for byte the same. The pictures for a save with
+  3 towers took 22 s; with the Depths' grid 31 to 34 s, but with another game running on the PC. 52 MB. Live position against a stand-in socket: only `help` and `pos` sent. No page errors.
+  154 tests passed, 1 skipped (Linux only). README screenshots are from the build before the Depths were added.
+
+- Link's arrow follows him while you play: `server.LiveGame` asks TotK Recomp's control socket (`pos` on
+  `127.0.0.1:7777`) four times a second while a page wants it, `/api/live` passes it on, and `web/app.js` moves and
+  turns the arrow. Without an answer the map shows the last save, as before. The mini map follows live too.
+- The socket is our own PR to TotK Recomp ([#1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)), merged into
+  its `dev` on 2026-12-29 (`490d1ab6`) and released in 0.6.0 (2026-12-31), the oldest version players can use.
+- Players turn it on with F1, *Game* tab, *Connection for map apps*. The hint in Settings uses that switch's exact name
+  in each language (`runtime/ui_text/<lang>.inc` there).
+- Known limit: inside a shrine the position is the shrine's own, and the socket can't say so. With `x-scene`
+  (totk-live-bridge) Link is shown at the entrance (PR #18 by eUnisk).
+- While a save loads, the game accepts connections but may not answer for seconds. The last status then stands (a
+  position for up to 30 s, `LIVE_BUSY_S`), so the arrow doesn't jump to the last save and back. Checked with 0.6.0.
+- A guide card shows the two steps until it was closed or the connection worked once (`liveGuide` in the prefs). The chip
+  beside the Link button says *Live* or *Not live* and opens the card again. Phones get no card, and the chip only while
+  live. The panel's line about the save no longer starts with *Live*, which now means the game's position.
+- `tests/test_live.py`: the replies as `docs/control.md` has them, and the poller against a stand-in for the game.
+
+## v1.11.0: unexplored regions as the game's blueprint (issue #21, 2026-12-24)
+
+A switch under *Map view* at the top of the legend, off by default, as in botw-progress (its PR 21). `towerreveal.py`, `GET /api/reveal?slot=`,
+`syncReveal()` in `web/app.js`; phones may ask too and keep their own setting.
+
+- **The tiles:** `UI/Map/MainField/<layer>_<col>-<row>_<lod>_<letters>.bntx.zs` has one letter per tower that uncovers the
+  tile, T (on) or F (off). Every combination exists at every level for the Surface (G) and the Sky (S); the Depths (U) have
+  one version (below). So nothing is masked or blended there: the page loads another file.
+- **Which tower a letter is:** the letters are the tile's towers in ascending `TowerNN` order. No game file says where the
+  masks `UI/Map/MainFieldOpenMask/G_OpenMask_<NN>` (135 px per tile) belong, so `place()` finds the spot where a mask
+  matches the pixels that single letters uncover. Takes 0.4 s, kept in `towers.json`. `S_OpenMask_*` are only island shapes.
+- **Leftovers in the files:** tiles 11-5, 11-6, 11-7 and 10-8 also have versions with another number of letters. The one
+  with as many letters as towers whose masks cover the tile is right. Tile 2-6 has two stray mask pixels of tower 9.
+- **Drawing:** only what a save needs, in processes below normal priority (decoding holds Python's GIL: 71 s in threads,
+  24 s in processes for a save without towers; other saves 2 to 6 s, all towers nothing). Kept in
+  `assets/tiles/reveal/<built>/`, 147 MB after about 18 different sets of towers. Only a rebuild cleans up: it gives the map
+  a new `built`, so the tiles are drawn again and the old folder goes.
+- **Also changed:** the server's listen queue is 128 instead of 5 (map tiles were refused, and stayed blank, when the PC was
+  busy; v1.10.1 too), and a save read during a rebuild no longer mixes old and new map data (`State._parsed`).
+- **Depths** (`depthsreveal.py`, `web/depths.js`; 2026-12-31): the game has one version of each tile and covers what isn't
+  lit. Read from its program (1.4.3), the shader `minus_field_map_mask` and the layout `PaAppMapMaskMinus_00`:
+  - A Lightroot's radius is the distance to the nearest other one (x/z, 10 km at most) times 0.5 lit or 0.3 unlit, times its
+    `PlusMetaballScale` / `MinusMetaballScale` (`MinusFieldMapMaskParam` in `Pack/Bootup`). The 11 extra spots
+    (`ExtendArrivalPointList`, 50 m to a unit of `Radius`) uncover once every Lightroot they link to is lit; no quest or flag.
+  - The mask is 500 x 400 pixels over x -5000..5000, z -4000..4000; its edge pixels go on outside. Each spot gives
+    `1.09 * exp(-k * distance)`, 0.5 at its radius. Uncovered = `3 * (clamp(lit + border - 0.5) - unlit^2)`, `border` growing
+    to 0.5 over the last 700 m. A second colour, a faint light around lit Lightroots, tints the grid at the edge.
+  - What isn't uncovered: colour (0, 4, 8) with the picture `UI/Map/MainField/Grid_<level>`, one per map tile, on it. The
+    layouts' colours are amounts of light, so that's `#002232` on screen: measured on an in-game screenshot of a menu, where
+    (255, 252, 198) shows as (254, 252, 227). Mixing is in light too.
+  - The page works out the mask (0.15 s, one more Lightroot 4 ms) and paints only the tiles with an edge in them; dark
+    ones never load the map's tile. On disk: `depths.json` and the grid, 1.6 MB, whatever the save.
+  - **Checked:** the game's own shader, translated and run on the real settings, gives the same mask to 0.00002 with 0, 1, 40
+    and 120 Lightroots lit. Every lit one is uncovered, no unlit one, and with all 120 lit the whole mask is.
+  - The owner compared it with the game's own map (2026-12-31, a save with one Lightroot lit): it matches.
+  - **Not checked in the game:** many Lightroots lit, and the bands in the empty strip outside the mask when ones near the
+    border are.
+- **Credit:** finding where a mask goes follows hyrule-progress's `towerregions.py`, and the way to the Lightroots' settings
+  started from its `depthsmask.py` (both MIT); the notices are in `towerreveal.py` and `depthsreveal.py`.
+- **Checked** with the owner's 1.4.3 files: each of the 15 towers alone uncovers its own region on both layers, and the
+  tower table agrees with a separate analysis of all 120 tiles. Every zoom step on every layer with no, some and all towers,
+  live saves, slot changes, reload, the phone view and the mini map layout. *Rebuild map data* with the setting on: 7 min 2 s,
+  no blank tile meanwhile. The packaged exe draws in 8 processes, all gone 3 s after quitting in the middle of it. Moving
+  and zooming (headless Edge, no frame limit, 4 runs each): 3.13 ms a frame in v1.10.1, 3.12 with the setting off, 3.09
+  with it on.
+- **Not checked:** game 1.2.1 (its files aren't unpacked on the test PC), Linux, side by side with the game's own map.
+
 ## v1.10.1: small ports from the BotW app (2026-12-17)
 
 - **Phone view with a VPN:** `lanaddr.py` and `winadapters.py` pick the address from the network adapters (a real card

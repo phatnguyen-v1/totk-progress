@@ -99,7 +99,21 @@
     <button data-layer="surface" class="on"><img src="/icons/surface.svg" data-icon="surface" alt=""><span data-i18n="layer.surface">Surface</span></button>
     <button data-layer="depths"><img src="/icons/depths.svg" data-icon="depths" alt=""><span data-i18n="layer.depths">Depths</span></button>
     <button id="find-link" class="find-link" title="Where Link was when the game last saved" data-i18n-title="link.title" hidden><img src="/icons/player.svg" data-icon="player" alt=""><span data-i18n="link">Link</span></button>
+    <button id="live-chip" class="live-chip" title="How to follow Link live" data-i18n-title="live.chip.title" aria-expanded="false" hidden><i class="live-dot" aria-hidden="true"></i><span></span></button>
   </nav>
+  <div id="live-guide" class="live-guide" role="dialog" aria-labelledby="live-guide-title" hidden>
+    <div class="share-head"><b id="live-guide-title" data-i18n="live.guide.title">Follow Link live</b>
+      <button id="live-guide-close" class="icon-btn" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+    <p data-i18n="live.guide.lead">Link's arrow can move on the map while you play.</p>
+    <ol>
+      <li data-i18n-html="live.guide.step1">In TotK Recomp (0.6.0 or newer), press <b>F1</b>.</li>
+      <li data-i18n-html="live.guide.step2">In the <b>Game</b> tab, turn on <b>Connection for map apps</b>.</li>
+    </ol>
+    <div class="live-guide-foot">
+      <span id="live-guide-msg" class="live-guide-msg" role="status"><i class="live-dot" aria-hidden="true"></i><span></span></span>
+      <button id="live-guide-ok" class="btn primary" data-i18n="live.guide.ok">Got it</button>
+    </div>
+  </div>
   <button id="panel-toggle" class="panel-toggle" aria-label="Toggle panel" data-i18n-aria-label="panel.toggle">☰</button>
   <div id="panel-scrim" class="panel-scrim"></div>
   <div id="map"></div>
@@ -154,6 +168,15 @@
       <div id="update-msg" class="muted small"></div>
     </div>
 
+    <div class="setup-step" id="live-step">
+      <h3 data-i18n="live.title">Live position</h3>
+      <label class="switch"><input type="checkbox" id="live-on"> <span data-i18n="live.switch">Follow Link live while you play</span></label>
+      <label class="live-port" id="live-port-row"><span data-i18n="live.port">Port</span>
+        <input type="number" id="live-port" min="1" max="65535" step="1" inputmode="numeric" value="7777"></label>
+      <p class="muted small" data-i18n-html="live.hint">In TotK Recomp, press <b>F1</b> and turn on <b>Connection for map apps</b> (<b>Game</b> tab, under Companion apps); versions without that switch can't do this. The map then asks the game where Link is, four times a second. Read-only and only on this PC: other devices can't reach the game this way, and nothing in it can be changed. If you set another port with <code>control</code> in <code>totk.ini</code>, enter it here too. Without it, the map shows where you were at the last save.</p>
+      <div id="live-msg" class="muted small"></div>
+    </div>
+
     <div class="setup-step" id="lan-step" hidden>
       <h3 data-i18n="share.title">Open on your phone</h3>
       <label class="switch"><input type="checkbox" id="lan-on"> <span data-i18n="lan.switch">Show the map on phones and tablets</span></label>
@@ -180,6 +203,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="depths.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

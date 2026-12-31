@@ -9,8 +9,11 @@ when possible), then it downloads the map data and builds the quest list from yo
 import argparse
 import json
 import mimetypes
+import multiprocessing
 import os
+import re
 import shutil
+import socket
 import string
 import struct
 import subprocess
@@ -24,8 +27,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import depthsreveal
 import gamelang
 import savefile
+import towerreveal
 from filecache import FileCache
 from lanaddr import lan_address
 from paths import APP_NAME, ASSETS, CONFIG, DATA, FROZEN, GAME_EXE, LOG, PORTABLE, PORTABLE_NOTE, VERSION, WEB, WINDOWS
@@ -469,6 +474,218 @@ def save_config(cfg):
     CONFIG.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
 
 
+# ---------------------------------------------------------------- live position
+
+LIVE_PORT = 7777        # TotK Recomp's control port when it is started with TOTK_CONTROL=7777 (or control = 7777)
+LIVE_POLL_S = 0.25      # four times a second while the game answers
+LIVE_STALE_S = 3.0      # no good answer for this long: not live any more (longer than LIVE_TIMEOUT_S and a poll)
+LIVE_BUSY_S = 30.0      # the same while the game is there but too busy loading to answer: Link stands still then
+LIVE_IDLE_S = 6.0       # stop asking the game when no page has asked /api/live for this long
+LIVE_TIMEOUT_S = 1.5    # connect and reply timeout; a reply normally comes within one frame
+_YAW = re.compile(r'(?:^|\s)yaw=(-?\d+(?:\.\d+)?)(?:\s|$)')
+# A shrine is its own scene, named as the shrines in map_data.json (internal_name). Inside one, `pos` gives the
+# shrine's own coordinates, which mean nothing on the world map.
+SHRINE_SCENE = re.compile(r'Dungeon\d{3}')
+
+
+def parse_help_reply(line):
+    """The command names in a `help` reply ({"ok":true,"data":{"commands":[{"name":..},..]}}), or an empty set."""
+    try:
+        d = json.loads(line)
+        return {str(c['name']) for c in d['data']['commands']} if d.get('ok') else set()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
+def parse_scene_reply(line):
+    """The shrine Link is in from an `x-scene` reply ({"ok":true,"data":{"scene":"Dungeon062","shrine":true}}), or
+    None: in the open world, or a reply this can't read."""
+    try:
+        d = json.loads(line)
+        scene = d['data']['scene'] if d.get('ok') else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return scene if isinstance(scene, str) and SHRINE_SCENE.fullmatch(scene) else None
+
+
+def parse_pos_reply(line):
+    """One reply line of TotK Recomp's `pos` command -> /api/live fields.
+    {"ok":true,"data":{"x","y","z","yaw","heading","place":"totk:1 x=.. y=.. z=.. yaw=.."}} gives
+    {'live': True, 'in_world': True, 'x', 'y', 'z'[, 'yaw', 'heading']}; {"ok":false,"error":"No save loaded"}
+    (title screen, loading) gives {'live': False, 'in_world': False, 'reason': 'not_in_world', 'error': ...}.
+    yaw is the way Link faces (0 along +z, 90 along +x, as Savage Wind's `pos`); heading is the same as degrees
+    clockwise from map north (-z), from the reply or worked out from yaw (also from a `place` line's yaw=). A
+    position without a "totk:" place line is 'unreadable': Savage Wind (BotW) answers the same protocol on the same
+    default port, and its Link must not show on this map."""
+    try:
+        d = json.loads(line)
+    except ValueError:
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    if not isinstance(d, dict):
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    if not d.get('ok'):
+        err = str(d.get('error') or '')[:200]
+        return {'live': False, 'in_world': False,   # (Savage Wind's says "No world loaded")
+                'reason': 'not_in_world' if err == 'No save loaded' else 'unreadable', 'error': err}
+    data = d.get('data')
+    if not isinstance(data, dict) or not str(data.get('place') or '').startswith('totk:'):
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    try:
+        x, y, z = (float(data[k]) for k in ('x', 'y', 'z'))
+    except (KeyError, TypeError, ValueError):
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    if not all(abs(v) < 100000 for v in (x, y, z)):   # also rejects nan and inf
+        return {'live': False, 'in_world': False, 'reason': 'unreadable'}
+    out = {'live': True, 'in_world': True, 'x': x, 'y': y, 'z': z}
+    yaw = data.get('yaw')
+    if not isinstance(yaw, (int, float)) or isinstance(yaw, bool):
+        m = _YAW.search(str(data.get('place') or ''))
+        yaw = float(m.group(1)) if m else None
+    if yaw is not None and abs(yaw) <= 720:
+        out['yaw'] = float(yaw)
+        out['heading'] = (180.0 - yaw) % 360
+    return out
+
+
+class LiveGame:
+    """Link's position right now, from a running TotK Recomp's local control socket (127.0.0.1, only when the game
+    was started with TOTK_CONTROL=<port> or has `control = <port>` in totk.ini). Text in, one JSON line out. This
+    only ever sends `help` (once per connection), `pos` and, where the socket lists it, `x-scene`: all three only
+    read. A thread asks four times a second while a page wants the live position (it polls /api/live) and nothing at
+    all otherwise; while the game isn't there it tries again after 1, 2 and then every 4 seconds. A connection that
+    stops answering is closed and opened anew. The game answers between frames, so while a save loads it accepts
+    connections but may not answer for seconds: what it last said then stands (a position for up to LIVE_BUSY_S), and
+    it is asked again at once. The same shape as the BotW Progress Map's poller for Savage Wind.
+
+    Inside a shrine `pos` gives the shrine's own coordinates. TotK Recomp's own socket can't tell that yet; a socket
+    that answers `x-scene` (totk-live-bridge does) names the shrine, and /api/live then carries `shrine`."""
+    REQUEST = b'pos\n'
+    SCENE = b'x-scene\n'
+
+    def __init__(self, port):
+        self.port = port
+        self.lock = threading.Lock()
+        self.wanted = 0.0          # monotonic time of the last /api/live
+        self.result = {'live': False, 'in_world': False, 'reason': 'missing'}
+        self.good_at = None        # monotonic time of the last position
+        self.busy = False          # connected, but the last request got no answer in time
+        self.seq = 0
+        self.thread = None
+        self.stop = False          # set when the port changes: the old thread ends, status() starts a new one
+
+    def status(self):
+        """The /api/live answer; starts the poller when it isn't running."""
+        with self.lock:
+            self.wanted = time.monotonic()
+            if not (self.thread and self.thread.is_alive()):
+                self.thread = threading.Thread(target=self._run, name='live-pos', daemon=True)
+                self.thread.start()
+            out = dict(self.result)
+            if out.get('live'):
+                age = time.monotonic() - self.good_at
+                if age > (LIVE_BUSY_S if self.busy else LIVE_STALE_S):
+                    out = {'live': False, 'in_world': False, 'reason': 'stale'}
+                else:
+                    out['age_ms'] = round(age * 1000)
+            out['port'] = self.port
+            return out
+
+    def _set(self, r):
+        with self.lock:
+            self.busy = False
+            if r.get('live'):
+                self.seq += 1
+                r['seq'] = self.seq
+                r['t'] = round(time.time() * 1000)
+                self.good_at = time.monotonic()
+            elif r.get('reason') in ('missing', 'unreadable') and self.result.get('live') \
+                    and time.monotonic() - self.good_at < LIVE_STALE_S:
+                return   # one bad poll: the last position stands until it is stale
+            self.result = r
+
+    @staticmethod
+    def _line(sock, buf):
+        """The next reply line (text) and what came after it. OSError when none comes in time."""
+        deadline = time.monotonic() + LIVE_TIMEOUT_S
+        while b'\n' not in buf:
+            left = deadline - time.monotonic()
+            if left <= 0 or len(buf) > 65536:
+                raise TimeoutError('no reply')
+            sock.settimeout(left)
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError('closed')
+            buf += chunk
+        line, buf = buf.split(b'\n', 1)
+        return line.decode('utf-8', 'replace'), buf
+
+    def _run(self):
+        sock, buf, backoff, scene = None, b'', 1.0, False
+        answered = False   # the game has answered, and its port has been open ever since
+        inside = None   # (shrine, its own coordinates Link was last at) while he is in one
+        try:
+            while True:
+                with self.lock:
+                    if self.stop or time.monotonic() - self.wanted > LIVE_IDLE_S:
+                        if not self.stop:
+                            self.thread = None   # (status() starts a new one)
+                            self.result = {'live': False, 'in_world': False, 'reason': 'missing'}
+                        return
+                started = time.monotonic()
+                try:
+                    if sock is None:
+                        sock = socket.create_connection(('127.0.0.1', self.port), timeout=LIVE_TIMEOUT_S)
+                        buf = b''
+                        sock.sendall(b'help\n')   # which commands this socket has: x-scene or not
+                        line, buf = self._line(sock, buf)
+                        scene = 'x-scene' in parse_help_reply(line)
+                    sock.sendall(self.REQUEST + self.SCENE if scene else self.REQUEST)
+                    line, buf = self._line(sock, buf)
+                    r = parse_pos_reply(line)
+                    if scene:
+                        line, buf = self._line(sock, buf)
+                        shrine = parse_scene_reply(line)
+                        if r.get('live'):
+                            here = (r['x'], r['y'], r['z'])
+                            if shrine:
+                                inside = (shrine, here)
+                            elif inside and max(abs(a - b) for a, b in zip(here, inside[1])) < 1:
+                                # Leaving a shrine, the scene turns back to the open world a few seconds before
+                                # the position does: still the shrine's coordinates, so still in the shrine
+                                shrine = inside[0]
+                            else:
+                                inside = None
+                            if shrine:
+                                r['shrine'] = shrine
+                    self._set(r)
+                    answered = r.get('reason') != 'unreadable'
+                    backoff = 1.0
+                    wait = LIVE_POLL_S - (time.monotonic() - started)
+                except OSError as e:   # refused (game not running or no TOTK_CONTROL), timed out, closed
+                    # Connected, but no answer in time: the game is there and busy loading. (A connect that times
+                    # out is no game: Windows can take longer than the timeout to refuse one.)
+                    busy = answered and sock is not None and isinstance(e, TimeoutError)
+                    if sock is not None:
+                        sock.close()
+                        sock = None
+                    if busy:
+                        with self.lock:
+                            self.busy = True
+                        wait = LIVE_POLL_S
+                    else:
+                        answered = False
+                        self._set({'live': False, 'in_world': False, 'reason': 'missing'})
+                        wait, backoff = backoff, min(backoff * 2, 4.0)
+                time.sleep(max(wait, 0.02))
+        finally:
+            if sock is not None:
+                sock.close()
+
+
+def valid_port(port):
+    return isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536
+
+
 # ---------------------------------------------------------------- state
 
 class State:
@@ -481,23 +698,28 @@ class State:
         self.map_data = self.quests = self.logic = self.outfits = None
         self.cache = {}
         self.save_infos = FileCache(savefile.save_info)   # slot list: asked for every few seconds
+        self.tower_reveal = towerreveal.TowerReveal(ASSETS / 'tiles')
         self.job = {'running': False, 'progress': 0.0, 'message': '', 'error': None, 'done': False}
+        port = self.cfg.get('control_port', LIVE_PORT)
+        self.live = LiveGame(port if valid_port(port) else LIVE_PORT)
         self.reload()
 
     def reload(self):
-        """Re-read config, install folder and assets."""
+        """Re-read config, install folder and assets. The new data goes in all at once, with an empty cache of its own:
+        a request running meanwhile keeps the data and the cache it started with (_parsed)."""
         self.install = inspect(self.cfg['install_dir']) if self.cfg.get('install_dir') else None
         sd = self.save_override or (self.install or {}).get('save_dir')
-        self.save_dir = Path(sd) if sd else None
         mp = ASSETS / 'map_data.json'
-        self.map_data = json.loads(mp.read_text(encoding='utf-8')) if mp.is_file() else None
+        map_data = json.loads(mp.read_text(encoding='utf-8')) if mp.is_file() else None
         qfile = ASSETS / 'quests.json'
         qdata = json.loads(qfile.read_text(encoding='utf-8')) if qfile.is_file() else {}
-        self.quests, self.logic = qdata.get('quests'), qdata.get('logic')
         ofile = ASSETS / 'outfits.json'
-        self.outfits = json.loads(ofile.read_text(encoding='utf-8')).get('sets') if ofile.is_file() else None
+        outfits = json.loads(ofile.read_text(encoding='utf-8')).get('sets') if ofile.is_file() else None
         with self.lock:
-            self.cache.clear()
+            self.save_dir = Path(sd) if sd else None
+            self.map_data, self.outfits = map_data, outfits
+            self.quests, self.logic = qdata.get('quests'), qdata.get('logic')
+            self.cache = {}
 
     def ready(self):
         return bool(self.save_dir) and self.map_data is not None and have_assets()
@@ -574,7 +796,7 @@ class State:
             traceback.print_exc()
 
     UI_PREFS = {'off', 'known', 'mode', 'layer', 'tab', 'slot', 'qmode', 'qtargets', 'qstarts', 'qopen', 'omode', 'oopen',
-                'mystery', 'updateSkip'}
+                'mystery', 'reveal', 'updateSkip', 'live', 'liveGuide'}
 
     def set_prefs(self, values):
         """View settings of the page (legend, filters, layer, tab, ...), kept in config.json so they survive
@@ -708,26 +930,65 @@ class State:
             out.append(entry)
         return out
 
+    def live_position(self):
+        return self.live.status()
+
+    def set_control_port(self, port):
+        """The port TotK Recomp's control socket listens on (totk.ini `control`, or TOTK_CONTROL)."""
+        if not valid_port(port):
+            raise ValueError('the port must be a number from 1 to 65535')
+        with self.lock:
+            self.cfg['control_port'] = port
+            save_config(self.cfg)
+        old, self.live = self.live, LiveGame(port)
+        with old.lock:
+            old.stop = True
+        return self.live.status()
+
     def latest_slot(self):
         ok = [s for s in self.slots() if 'error' not in s]
         return max(ok, key=lambda s: (s['mtime'], s['playtime']))['slot'] if ok else None
 
     def progress(self, slot):
-        f = self.save_dir / f'slot_{slot:02d}' / 'progress.sav'
+        return self._parsed(slot)[0]
+
+    def reveal(self, slot):
+        """The map tiles for the towers this save has activated (TowerReveal.status), and what its Lightroots light up of
+        the Depths ('depths': depthsreveal.spots). Asked for only while the page's setting is on."""
+        result, map_data = self._parsed(slot)
+        on = towerreveal.active(map_data or {}, result['done']['skyview_tower'])
+        install = (self.install or {}).get('path') or ''
+
+        def open_romfs():
+            import gamefiles
+            return gamefiles.Romfs(Path(install) / 'romfs')
+
+        status = self.tower_reveal.status(open_romfs, on, may_draw=not self.job['running'])
+        if status['ready']:
+            status['depths'] = depthsreveal.spots(status['depths'], (map_data or {}).get('lightroots', []), result['done']['lightroot'])
+        return status
+
+    def _parsed(self, slot):
+        """(the slot's parsed save, the map data it was parsed with). The done lists follow that map data item by item,
+        so they only go with it, not with what a rebuild loaded since (reload)."""
+        with self.lock:
+            save_dir, cache = self.save_dir, self.cache
+            map_data, quests, logic, outfits = self.map_data, self.quests, self.logic, self.outfits
+        f = save_dir / f'slot_{slot:02d}' / 'progress.sav'
         st = f.stat()
         key = (st.st_mtime_ns, st.st_size)
         with self.lock:
-            hit = self.cache.get(slot)
+            hit = cache.get(slot)
             if hit and hit[0] == key:
-                return hit[1]
+                return hit[1], map_data
         last = None
         for _ in range(5):  # the game may be writing the file: retry on a torn read
             try:
-                result = savefile.parse(f, self.map_data)
-                if self.quests:
-                    result['quests'] = savefile.parse_quests(f, self.quests, self.logic)
-                if self.outfits:
-                    result['outfits'], result['materials'] = savefile.parse_outfits(f, self.outfits)
+                result = savefile.parse(f, map_data)
+                if quests:
+                    result['quests'] = savefile.parse_quests(f, quests, logic)
+                if outfits:
+                    result['outfits'], result['materials'] = savefile.parse_outfits(f, outfits)
                 break
             except (savefile.SaveError, struct.error, OSError) as e:
                 last = e
@@ -736,8 +997,8 @@ class State:
             raise savefile.SaveError(f'could not read slot {slot}: {last}')
         result.update(slot=slot, mtime=st.st_mtime)
         with self.lock:
-            self.cache[slot] = (key, result)
-        return result
+            cache[slot] = (key, result)
+        return result, map_data
 
 
 # ---------------------------------------------------------------- folder picker
@@ -948,19 +1209,21 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json({'view': Ui.view, 'window': Ui.window is not None})
                 elif p == '/api/setup':
                     self.send_json(state.setup_status(with_candidates=q.get('scan', ['0'])[0] == '1'))
-                elif p in ('/api/slots', '/api/progress') and not state.ready():
+                elif p in ('/api/slots', '/api/progress', '/api/reveal') and not state.ready():
                     self.send_json({'error': 'setup required', 'setup': True}, 409)
+                elif p == '/api/live':   # Link's position right now (TotK Recomp's control port, `pos` only)
+                    self.send_json(state.live_position())
                 elif p == '/api/slots':
                     self.send_json({'save_dir': None if remote else str(state.save_dir), 'latest': state.latest_slot(),
                                     'slots': state.slots(),
                                     'job': state.job})
-                elif p == '/api/progress':
+                elif p in ('/api/progress', '/api/reveal'):
                     slot = q.get('slot', [''])[0]
                     slot = state.latest_slot() if slot in ('', 'latest') else int(slot)
                     if slot is None:
                         self.send_json({'error': 'no readable save yet'}, 404)
                     else:
-                        self.send_json(state.progress(slot))
+                        self.send_json(state.reveal(slot) if p == '/api/reveal' else state.progress(slot))
                 elif p == '/data/map_data.json':
                     self.send_file(ASSETS / 'map_data.json', cache=True)
                 elif p == '/data/quests.json':
@@ -985,7 +1248,8 @@ def make_handler(state, server_ref, remote=False):
         def remote_get_allowed(self, p):
             """Phones and other devices on the network only read: the page, the map data and the progress."""
             if p.startswith('/api/'):
-                return p in ('/api/ping', '/api/setup', '/api/slots', '/api/progress', '/api/prefs', '/api/i18n')
+                return p in ('/api/ping', '/api/setup', '/api/slots', '/api/progress', '/api/reveal', '/api/prefs',
+                             '/api/i18n', '/api/live')
             return True
 
         def do_POST(self):
@@ -1024,6 +1288,8 @@ def make_handler(state, server_ref, remote=False):
                     self.send_json(Lan.set_enabled(state, bool(body.get('enabled'))))
                 elif p == '/api/update':
                     self.send_json(Updates.set_enabled(state, bool(body.get('enabled'))))
+                elif p == '/api/live':   # the control port to ask
+                    self.send_json(state.set_control_port(body.get('port')))
                 elif p == '/api/lang':
                     self.send_json({'ok': True, 'lang': state.set_lang(body.get('lang', 'auto'))})
                 elif p == '/api/window':
@@ -1046,6 +1312,9 @@ class Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR would let a second copy share the port. On Linux it doesn't, and without it a
     # restart right after quitting can find the port still held by closed connections.
     allow_reuse_address = not WINDOWS
+    # Connections that may wait to be accepted. With socketserver's 5 a page asking for all its map tiles while this PC
+    # is busy (drawing tiles, the game) had some refused, and they stayed blank.
+    request_queue_size = 128
     daemon_threads = True
 
 
@@ -1185,6 +1454,7 @@ def main():
     elif args.browser or not run_window(srv, url):
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
         serve(srv)
+    state.tower_reveal.close()
     print('Stopped.')
 
 
@@ -1245,4 +1515,5 @@ def focus_running(port, url):
         webbrowser.open(url)
 
 if __name__ == '__main__':
+    multiprocessing.freeze_support()   # the packaged app starts itself again to draw map tiles (towerreveal)
     main()

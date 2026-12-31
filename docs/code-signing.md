@@ -34,8 +34,11 @@ analytics, and never sends your saves, game files or settings to anyone.
 
 As with any connection, those services see your IP address.
 
-If you turn on the [phone view](../README.md#get-started), other devices on your own network can open the map. It is
-off until you turn it on, and nothing goes through the internet.
+The [live position](../README.md#live-position) asks TotK Recomp where Link is, on this PC only (`127.0.0.1`). Nothing
+goes to the internet. Turn it off in **⚙** → *Live position*.
+
+If you turn on the [phone view](../README.md#get-started), other devices on your own network can open the map,
+with the live position. It is off until you turn it on, and nothing goes through the internet.
 
 ## Removing the app
 

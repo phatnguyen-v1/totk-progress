@@ -163,6 +163,10 @@ const state = {
   qstarts: store.get('qstarts', false),
   // Spoiler-free: everything not found yet is a plain "?" (no type, name or Korok route), see render()
   mystery: store.get('mystery', false),
+  // Regions without their Skyview Tower as the game's blueprint, see syncReveal()
+  reveal: store.get('reveal', false),
+  covered: {},       // map tile 'col-row' not uncovered whole: the bits of its towers that are on (/api/reveal)
+  revealSet: '',     // the folder those tiles are in
   quests: null,      // definitions from /data/quests.json
   openQuest: null,
   omode: store.get('omode', 'missing'),
@@ -194,16 +198,111 @@ const overlays = {};
 // the game's 3000 px tiles for the closest zoom (as close as the game's own map), each cut into split x split pieces.
 const GameTiles = L.TileLayer.extend({
   // ?v=: a new URL after the tiles are redrawn, so the browser doesn't keep showing cached old tiles
-  getTileUrl(c) { return `/assets/tiles/${this.options.layerName}/${this.options.lod}/${c.x}-${c.y - 1}.webp?v=${state.tileStamp}`; },
+  getTileUrl(c) { return `${this.folder(c.x, c.y - 1)}/${c.x}-${c.y - 1}.webp?v=${state.tileStamp}`; },
+  // (the Depths have one version of each tile: depthsTiles)
+  folder(col, row) {
+    const { layerName, lod } = this.options, bits = layerName === 'depths' ? undefined : state.covered[`${col}-${row}`];
+    return `/assets/tiles/${bits === undefined ? `${layerName}/${lod}` : `reveal/${state.revealSet}/${layerName}/${lod}/${bits}`}`;
+  },
+  // Tiles whose picture changed get it in place: the old one stays until the new one is there, no flicker
+  refresh() {
+    for (const { el, coords } of Object.values(this._tiles || {})) {
+      const url = this.getTileUrl(coords);
+      if (el.getAttribute('src') !== url) el.src = url;
+    }
+  },
+  // (Leaflet would take the new picture for a new tile and fade it in from nothing)
+  _tileReady(coords, err, el) {
+    const tile = this._tiles && this._tiles[this._tileCoordsToKey(coords)];
+    if (err && el.src.includes('/tiles/reveal/')) revealLost();
+    if (err || !tile || !tile.loaded) L.TileLayer.prototype._tileReady.call(this, coords, err, el);
+  },
 });
 // A split level is a tile layer at native zoom log2(split): its pieces are 125 px there too, and the first row of
 // pieces starts `split` pieces down. Piece (x, y) is tile (x / split, (y - split) / split), piece (x % split, ...).
-const SplitTiles = L.TileLayer.extend({
+const SplitTiles = GameTiles.extend({
   getTileUrl(c) {
-    const n = this.options.split, y = c.y - n;
-    return `/assets/tiles/${this.options.layerName}/${this.options.lod}/${Math.floor(c.x / n)}-${Math.floor(y / n)}-${c.x % n}-${y % n}.webp?v=${state.tileStamp}`;
+    const n = this.options.split, y = c.y - n, col = Math.floor(c.x / n), row = Math.floor(y / n);
+    return `${this.folder(col, row)}/${col}-${row}-${c.x % n}-${y % n}.webp?v=${state.tileStamp}`;
   },
 });
+// The Depths with unexplored regions on: what the save's Lightroots haven't lit is covered here in the page, as the game
+// does it (depths.js). A tile is a box with its picture in it: the map's own, the dark grid, or both mixed.
+const depths = { mask: null, on: false, grids: {} };   // grids: 'lod/x-y': its pixels and the dark picture
+function loadPicture(src) {
+  return new Promise((done, fail) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => fail(new Error('no ' + src));
+    img.src = src;
+  });
+}
+function pixelsOf(img) {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+}
+function painted(px, paint) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = px;
+  const ctx = canvas.getContext('2d'), image = ctx.createImageData(px, px);
+  paint(image.data);
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+function depthsGrid(lod, piece) {
+  const key = `${state.revealSet}/grid/${lod}/${piece}`;
+  return depths.grids[key] = depths.grids[key] || loadPicture(`/assets/tiles/reveal/${key}.webp?v=${state.tileStamp}`).then(async img => {
+    const px = img.naturalWidth, pixels = pixelsOf(img);
+    const canvas = painted(px, out => DepthsMask.paint(out, null, pixels, px));
+    return { px, pixels, dark: URL.createObjectURL(await new Promise(done => canvas.toBlob(done))) };
+  }).catch(e => { delete depths.grids[key]; throw e; });
+}
+const depthsTiles = Base => Base.extend({
+  createTile(coords, done) {
+    const el = L.DomUtil.create('div', 'depths-tile');
+    el.done = err => { el.done = null; done(err, el); };
+    this.fill(el, coords);
+    return el;
+  },
+  refresh() { for (const { el, coords } of Object.values(this._tiles || {})) this.fill(el, coords); },
+  // Puts the picture for the current save into the box; the old one stays until the new one is there
+  async fill(el, coords) {
+    if (revealWait) return;   // showReveal calls again
+    const n = this.options.split || 1, size = 1000 / n, y = coords.y - n;
+    const x = -6000 + coords.x * size, z = -5000 + y * size, url = this.getTileUrl(coords);
+    const look = depths.on ? DepthsMask.look(depths.mask, x, z, size) : 'open';
+    const shows = look === 'open' ? url : `${look} ${state.revealSet} ${url}`;
+    if (el.shows === shows) return;
+    el.shows = shows;
+    try {
+      const grid = look === 'open' ? null : await depthsGrid(this.options.lod, `${coords.x % n}-${y % n}`);
+      let picture = await loadPicture(look === 'dark' ? grid.dark : url);
+      if (el.shows !== shows) return;
+      if (grid && look !== 'dark') {
+        const pixels = pixelsOf(picture);
+        picture = painted(grid.px, out => DepthsMask.paint(out, pixels, grid.pixels, grid.px, depths.mask, x, z, size));
+      }
+      el.replaceChildren(picture);
+      if (el.done) el.done();
+    } catch (e) {
+      if (el.shows !== shows) return;
+      el.shows = null;
+      if (look !== 'open') revealLost();
+      if (el.done) el.done(e);
+    }
+  },
+  _tileReady(coords, err, el) { L.GridLayer.prototype._tileReady.call(this, coords, err, el); },
+});
+const DepthsTiles = depthsTiles(GameTiles), DepthsSplitTiles = depthsTiles(SplitTiles);
+function showDepths(spots) {
+  depths.on = !!spots;
+  if (!spots) return;
+  depths.mask = depths.mask || DepthsMask.create();
+  depths.mask.set(spots);
+}
 // The 840 px tiles are added on top from this zoom on. Switched here, not with the layers' minZoom/maxZoom:
 // Leaflet rounds the zoom before checking those, so with quarter-step zooms both layers could be off at
 // once (e.g. 1.25 rounds to 1) and the map went black in places. The 300 px layer always stays underneath,
@@ -214,11 +313,12 @@ const FINE_ZOOM = 2.75, MAX_ZOOM = 4;
 function gameTileLayer(name) {
   const common = { layerName: name, tileSize: 125, minNativeZoom: 0, maxNativeZoom: 0, minZoom: -10, maxZoom: 10,
     noWrap: true, bounds: L.latLngBounds([[-1375, 0], [-125, 1500]]), keepBuffer: 4 };
-  const far = new GameTiles('', { ...common, lod: '02', zIndex: 1 });
-  const near = new GameTiles('', { ...common, lod: '01', zIndex: 2 });
+  const [Whole, Split] = name === 'depths' ? [DepthsTiles, DepthsSplitTiles] : [GameTiles, SplitTiles];
+  const far = new Whole('', { ...common, lod: '02', zIndex: 1 });
+  const near = new Whole('', { ...common, lod: '01', zIndex: 2 });
   const split = state.tileSplit && state.tileSplit['00'];
   const z = split && Math.log2(split);
-  const fine = split ? new SplitTiles('', { ...common, lod: '00', split, minNativeZoom: z, maxNativeZoom: z, zIndex: 3, keepBuffer: 2 }) : null;
+  const fine = split ? new Split('', { ...common, lod: '00', split, minNativeZoom: z, maxNativeZoom: z, zIndex: 3, keepBuffer: 2 }) : null;
   const group = L.layerGroup([far]);
   const toggle = (layer, want) => {
     if (want && !group.hasLayer(layer)) group.addLayer(layer);
@@ -228,9 +328,67 @@ function gameTileLayer(name) {
     toggle(near, map.getZoom() >= DETAIL_ZOOM);
     if (fine) toggle(fine, map.getZoom() >= FINE_ZOOM);
   };
+  group.refresh = () => { for (const layer of [far, near, fine]) if (layer) layer.refresh(); };
   return group;
 }
 map.on('zoomend', () => { const o = overlays[state.layer]; if (o && o.syncDetail) o.syncDetail(); });
+// ---------- unexplored regions as the game shows them (off by default) ----------
+// The game has each tile ready for every set of towers; the app draws the ones this save needs (towerreveal.py) and
+// says which tiles to show instead of the whole ones, and which spots of the Depths are lit (depthsTiles). Nothing is
+// asked for or drawn while the setting is off.
+const REVEAL_POLL_MS = 500;
+let revealTimer = null, revealRun = 0, revealNote = '';
+// the page just opened with it on: no map yet rather than a glimpse of all of it
+let revealWait = state.reveal;
+function showRevealWait() {
+  map.getContainer().classList.toggle('reveal-wait', revealWait);
+  renderRevealNote();
+}
+function showReveal(covered, set, lit, note = '') {
+  state.covered = covered;
+  if (set !== state.revealSet) depths.grids = {};
+  state.revealSet = set;
+  if (lit !== undefined) showDepths(lit);
+  revealWait = false;
+  setRevealNote(note);
+  showRevealWait();
+  for (const o of Object.values(overlays)) o.refresh();
+}
+function setRevealNote(note) {
+  revealNote = note;
+  renderRevealNote();
+}
+// The line under the switch
+const revealText = () => revealNote || t('reveal.what');
+function renderRevealNote() {
+  const el = $('#reveal-note');
+  if (!el) return;
+  if (el.textContent !== revealText()) el.textContent = revealText();
+}
+async function syncReveal() {
+  clearTimeout(revealTimer);
+  const run = ++revealRun;   // a newer call (another save, the switch) makes this one's answer worthless
+  if (!state.reveal) { showReveal({}, '', null); return; }
+  try {
+    const r = await getJSON('/api/reveal?slot=' + encodeURIComponent(state.slot));
+    if (run !== revealRun) return;
+    if (r.ready) { showReveal(r.tiles, r.set, r.depths); return; }
+    setRevealNote(r.progress == null ? tMsg('Updating the map from your game files…')   // drawn once that's done
+      : t('reveal.drawing', { pct: Math.round(r.progress * 100) }));
+    showRevealWait();
+    revealTimer = setTimeout(syncReveal, REVEAL_POLL_MS);
+  } catch (e) {
+    if (run !== revealRun) return;
+    if (e instanceof TypeError) revealTimer = setTimeout(syncReveal, POLL_MS);   // the app isn't running: keep the map as it is
+    else showReveal(state.covered, state.revealSet, undefined, t('reveal.error', { error: tMsg(e.message) }));
+  }
+}
+// A tile isn't there: the map was rebuilt while this page slept (a locked phone), and the app has dropped the old ones
+let revealLostTimer = null;
+function revealLost() {
+  clearTimeout(revealLostTimer);
+  revealLostTimer = setTimeout(syncReveal, REVEAL_POLL_MS);
+}
 async function setupBaseMaps() {
   let meta = null;
   try { meta = await getJSON('/assets/tiles/meta.json'); } catch {}
@@ -521,7 +679,17 @@ function popAnchor(m) {
 function openAt(m, content, opts) {
   const p = L.popup({ offset: L.point(0, 7).add(popAnchor(m)), ...opts }).setLatLng(m.getLatLng()).setContent(content).openOn(map);
   m.once('remove', () => map.closePopup(p));
+  m._pop = p;
   return p;
+}
+// A marker that moved (Link, live) takes its own popup along, with new content. A stack's list stays where it is:
+// it's about that spot. No autopan, or the popup would drag the map along with it.
+function movePopup(m, content) {
+  const p = m._pop;
+  if (!p || !map.hasLayer(p) || p.getContent() instanceof Element) return;
+  p.options.autoPan = false;
+  p.setLatLng(m.getLatLng());
+  if (p.getContent() !== content) p.setContent(content);
 }
 function stackClick(e) {
   const m = e.target;
@@ -639,34 +807,160 @@ function render() {
   renderPlayer();
 }
 
-// Link's position when the game last saved (PlayerStatus.SavePos), on the layer he's on.
+// Link's position: live from the running game when TotK Recomp's control port answers
+// (/api/live, see pollLive), else where the game last saved (PlayerStatus.SavePos). Shown on the layer he's on.
+// Inside a shrine the game gives the shrine's own coordinates, which mean nothing on this map: when the socket
+// says which shrine (live.shrine, its internal name), Link is shown at that shrine's entrance, without a facing.
 const playerLayer = L.layerGroup().addTo(map);
-let playerMarker = null;
+let playerMarker = null, playerMarkerKey = '';
+const SHRINE_CAT = CATS.find(c => c.key === 'shrine');
+const shrineOf = name => (state.data && state.data.shrines || []).find(o => o.internal_name === name) || null;
+function playerPos() {
+  const live = state.live;
+  if (live && live.shrine) {   // a shrine this map doesn't know: nowhere to show him
+    const o = shrineOf(live.shrine);
+    return o ? { ...o.position, shrine: o } : null;
+  }
+  return live || (state.progress && state.progress.player) || null;
+}
+function playerRows() {
+  const p = playerPos();
+  if (!p) return '';
+  if (p.shrine) return `<div class="row">${esc(t('player.inShrineLive', { name: objName(SHRINE_CAT, p.shrine) }))} · ${esc(layerName(layerOf(p.y)))}</div>`;
+  const when = !state.live && state.progress && state.progress.mtime ? new Date(state.progress.mtime * 1000).toLocaleString(LOCALE) : '';
+  return `<div class="row">${esc(t(state.live ? 'player.whereLive' : 'player.where'))} · ${esc(layerName(layerOf(p.y)))}</div>
+    ${when ? `<div class="row">${esc(t('player.saved', { when }))}</div>` : ''}<div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>`;
+}
+const playerPopup = () => `<div class="pop"><h3>${esc(t('link'))}</h3>${playerRows()}</div>`;
 function renderPlayer() {
   if (miniTrack()) return;   // the mini map went to Link's layer, which drew him already
+  const p = playerPos();
+  $('#find-link').hidden = !p;
+  const key = p && layerOf(p.y) === state.layer ? (state.live ? 'live' : 'saved') : '';
+  if (key && key === playerMarkerKey && playerMarker) {   // same marker: just move it (live updates, 4 a second)
+    playerMarker.setLatLng(toLatLng(p));
+    movePopup(playerMarker, playerPopup());
+    turnPlayer(p);
+    return;
+  }
   playerLayer.clearLayers();
   playerMarker = null;
-  const p = state.progress && state.progress.player;
-  $('#find-link').hidden = !p;
-  if (!p || layerOf(p.y) !== state.layer) return;
+  playerMarkerKey = key;
+  if (!key) return;
   const s = 30;
   playerMarker = L.marker(toLatLng(p), {
-    icon: L.divIcon({ className: 'mk player', html: `<img src="${iconSrc('player')}" alt="">`,
+    icon: L.divIcon({ className: 'mk player' + (state.live ? ' live' : ''), html: `<img src="${iconSrc('player')}" alt="">`,
       iconSize: [s, s], iconAnchor: [s / 2, s / 2], popupAnchor: [0, -s / 2] }),
     zIndexOffset: 10000, keyboard: false,
   });
-  const when = state.progress.mtime ? new Date(state.progress.mtime * 1000).toLocaleString(LOCALE) : '';
-  stackable(playerMarker, { icon: `<img src="${iconSrc('player')}" alt="">`, name: t('link'), st: '',
-    body: () => `<div class="row">${esc(t('player.where'))} · ${esc(layerName(layerOf(p.y)))}</div>
-    ${when ? `<div class="row">${esc(t('player.saved', { when }))}</div>` : ''}<div class="row">x ${Math.round(p.x)} · y ${Math.round(p.y)} · z ${Math.round(p.z)}</div>` });
+  stackable(playerMarker, { icon: `<img src="${iconSrc('player')}" alt="">`, name: t('link'), st: '', body: playerRows, pop: playerPopup });
   playerLayer.addLayer(playerMarker);
+  playerTurn = null;
+  turnPlayer(p);
+}
+// The arrow points up (north) in the icon; the game says which way Link faces (heading, degrees clockwise
+// from north). The angle is kept unwrapped so the short glide between updates never spins the long way round
+// (359 -> 1 turns by 2 degrees). A save has no facing: the arrow then points north.
+let playerTurn = null;
+function turnPlayer(p) {
+  const img = playerMarker && playerMarker.getElement() && playerMarker.getElement().querySelector('img');
+  if (!img) return;
+  if (typeof p.heading !== 'number') { img.style.transform = ''; playerTurn = null; return; }
+  if (playerTurn === null) playerTurn = p.heading;
+  else playerTurn += ((p.heading - playerTurn) % 360 + 540) % 360 - 180;
+  img.style.transform = `rotate(${playerTurn}deg)`;
 }
 
+// Live position. TotK Recomp started with its control port on (TOTK_CONTROL=<port>, or control = <port> in totk.ini)
+// answers `pos` on 127.0.0.1; the server asks it and answers /api/live. Fast polls while it answers, slow ones while
+// it doesn't (game closed, port off), and none while switched off here.
+const LIVE_MS = 250, LIVE_IDLE_MS = 2000;
+state.liveOn = store.get('live', true);
+state.live = null;
+state.liveReason = 'missing';
+state.livePort = 7777;
+let liveTimer = null;
+function setLive(p, reason) {
+  const was = state.live;
+  state.live = p;
+  state.liveReason = p ? 'live' : reason || 'missing';
+  if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z || was.heading !== p.heading
+    || was.shrine !== p.shrine))) renderPlayer();
+  renderLiveStatus();
+}
+async function pollLive() {
+  clearTimeout(liveTimer);
+  if (!state.liveOn) { setLive(null, 'off'); return; }
+  try {
+    const r = await getJSON('/api/live');
+    if (r.port) state.livePort = r.port;
+    setLive(r.live ? { x: r.x, y: r.y, z: r.z, heading: r.heading, shrine: r.shrine } : null, r.reason);
+  } catch { setLive(null, 'missing'); }
+  if (state.liveOn) liveTimer = setTimeout(pollLive, state.live ? LIVE_MS : LIVE_IDLE_MS);
+}
+let liveErrorUntil = 0;   // a refused port's message stays this long: the next update is only 250 ms away
+function renderLiveStatus() {
+  const el = $('#live-msg');
+  if (el && Date.now() >= liveErrorUntil) el.textContent = t('live.status.' + state.liveReason, { port: state.livePort });
+  const box = $('#live-port');
+  if (box && document.activeElement !== box) box.value = state.livePort;
+  renderLiveChip();
+  renderLiveGuide();
+}
+
+// The chip beside the Link button says whether he is followed live, and opens the guide: how to turn the connection
+// on in the game. The guide also comes up by itself until it was closed or the connection worked once (kept as
+// liveGuide). A phone can't press F1 on the PC: it gets no guide, and the chip only while live.
+const GUIDE_DONE_MS = 4000;   // how long the guide stays to say that it worked
+let guideTimer = null;
+function renderLiveChip() {
+  const chip = $('#live-chip'), on = !!state.live;
+  chip.hidden = !state.liveOn || (REMOTE && !on);
+  chip.classList.toggle('on', on);
+  chip.classList.toggle('near', state.liveReason === 'not_in_world');
+  chip.lastElementChild.textContent = t(on ? 'live.chip.on' : 'live.chip.off');
+}
+function renderLiveGuide() {
+  const el = $('#live-guide');
+  if (el.hidden) return;
+  if (!state.liveOn) { showLiveGuide(false); return; }
+  const msg = $('#live-guide-msg'), on = !!state.live;
+  const text = state.liveReason === 'missing' ? t('live.guide.waiting') : t('live.status.' + state.liveReason, { port: state.livePort });
+  msg.classList.toggle('on', on);
+  msg.classList.toggle('near', state.liveReason === 'not_in_world');
+  if (msg.lastElementChild.textContent !== text) msg.lastElementChild.textContent = text;   // read out only when it changes
+  if (on && !store.get('liveGuide', false)) {   // it worked: say so for a moment, then out of the way
+    store.set('liveGuide', true);
+    guideTimer = setTimeout(() => showLiveGuide(false), GUIDE_DONE_MS);
+  }
+}
+function showLiveGuide(on) {
+  clearTimeout(guideTimer);
+  $('#live-guide').hidden = !on;
+  $('#live-chip').setAttribute('aria-expanded', on);
+  if (on) renderLiveGuide();
+}
+function closeLiveGuide() { store.set('liveGuide', true); showLiveGuide(false); }
+// Once the game had time to answer: someone who already has the connection on needs no guide.
+function offerLiveGuide() {
+  if (REMOTE || !state.liveOn || isMini() || store.get('liveGuide', false)) return;
+  if (state.live || state.liveReason === 'not_in_world') store.set('liveGuide', true);
+  else showLiveGuide(true);
+}
+
+// A display setting at the top of the legend: icon, name, a line saying what it does, and a switch
+function viewSwitch(id, icon, note) {
+  return `<label class="view-opt" title="${esc(t(`${id}.hint`))}">${icon}<span><b>${esc(t(`${id}.name`))}</b>
+    <small id="${id}-note" role="status">${esc(note)}</small></span>
+    <input type="checkbox" role="switch" id="${id}" ${state[id] ? 'checked' : ''}></label>`;
+}
+const REVEAL_ICON = `<svg class="view-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2.5v14.5L3 20.5zM9 3.5l6 2.5v14.5L9 18z" fill="currentColor" fill-opacity=".25"/>
+  <path d="M3 6l6-2.5L15 6l6-2.5v14.5L15 20.5 9 18l-6 2.5zM9 3.5V18M15 6v14.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 function renderLegend() {
   const done = state.progress ? state.progress.done : {};
   const el = $('#legend');
-  el.innerHTML = `<label class="check mystery" title="${esc(t('mystery.hint'))}"><input type="checkbox" id="mystery" ${state.mystery ? 'checked' : ''}>
-    <span>${esc(t('mystery.toggle'))}</span></label>`;
+  el.innerHTML = `<h2>${esc(t('view.title'))}</h2><div class="view-opts">${viewSwitch('reveal', REVEAL_ICON, revealText())}
+    ${viewSwitch('mystery', '<span class="unk-ico">?</span>', t('mystery.what'))}</div>`;
   el.querySelector('#mystery').onchange = e => { state.mystery = e.target.checked; store.set('mystery', state.mystery); renderLegend(); render(); };
   if (state.mystery) {
     const found = (state.progress && state.progress.found) || {};
@@ -683,6 +977,8 @@ function renderLegend() {
     el.appendChild(b);
     el.insertAdjacentHTML('beforeend', `<p class="mystery-note">${esc(t('mystery.note'))}</p>`);
   }
+  renderRevealNote();
+  el.querySelector('#reveal').onchange = e => { state.reveal = e.target.checked; store.set('reveal', state.reveal); syncReveal(); };
   let group = null;
   for (const cat of CATS) {
     if (cat.group !== group) {
@@ -1063,6 +1359,7 @@ async function loadProgress() {
   state.lastMtime = p.mtime;
   renderSummary(); renderLegend(); render(); renderQuests(); renderQuestTargets(); renderOutfits();
   setStatus(t('status.live', { n: p.slot, time: new Date(p.mtime * 1000).toLocaleTimeString(LOCALE) }), 'live');
+  if (state.reveal) syncReveal();
 }
 
 async function poll() {
@@ -1102,7 +1399,7 @@ function setLayer(l) {
 
 document.querySelectorAll('#layers button[data-layer]').forEach(b => b.onclick = () => setLayer(b.dataset.layer));
 $('#find-link').onclick = () => {
-  const p = state.progress && state.progress.player;
+  const p = playerPos();
   if (!p) return;
   if (layerOf(p.y) !== state.layer) setLayer(layerOf(p.y));
   map.flyTo(toLatLng(p), Math.max(map.getZoom(), 1.5), { duration: 0.8 });
@@ -1216,6 +1513,32 @@ $('#update-on').onchange = async e => {
 };
 if (!REMOTE) { setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 30 * 60 * 1000); }
 
+// ---------- Live position switch (Settings)
+$('#live-on').checked = state.liveOn;
+$('#live-port-row').hidden = REMOTE;   // a phone can't change settings
+$('#live-port').onchange = async e => {
+  const port = Number(e.target.value);
+  try {
+    const r = await post('/api/live', { port });
+    state.livePort = r.port;
+    liveErrorUntil = 0;
+    pollLive();
+  } catch (err) {
+    liveErrorUntil = Date.now() + 6000;
+    $('#live-msg').textContent = tMsg(err.message);
+  }
+};
+$('#live-on').onchange = e => {
+  state.liveOn = e.target.checked;
+  liveErrorUntil = 0;
+  store.set('live', state.liveOn);
+  pollLive();
+};
+renderLiveStatus();
+$('#live-chip').disabled = REMOTE;
+$('#live-chip').onclick = () => { if ($('#live-guide').hidden) showLiveGuide(true); else closeLiveGuide(); };
+$('#live-guide-close').onclick = $('#live-guide-ok').onclick = closeLiveGuide;
+
 // ---------- Open on your phone
 function renderLan(st) {
   // Settings section and the floating phone button's popup show the same thing
@@ -1276,6 +1599,7 @@ async function openSetup(firstRun) {
     $('#rebuild-row').hidden = firstRun || !setup.current;
     $('#rebuild').disabled = false;
     $('#lan-step').hidden = firstRun;
+    $('#live-step').hidden = firstRun;
     if (!firstRun) getJSON('/api/lan').then(renderLan).catch(() => {});
     checkUpdate();
     renderLang(st.lang);
@@ -1392,7 +1716,7 @@ $('#quit').onclick = async () => {
 // layer Link is on (no layer buttons in it) and moves with him each time the game saves. Back to the full window with
 // the button at the top right, or Esc. The browser (and the packaged Linux build, which always uses it) has no window
 // to shrink: no button there.
-const MINI_WAIT_MS = 5000;   // dragged around in the mini map: a new save doesn't pull it back to Link before this
+const MINI_WAIT_MS = 5000;   // dragged around in the mini map: a new save or live step doesn't pull it back to Link before this
 let miniBusy = false, miniTimer = null, miniAt = null, miniDragged = 0;
 $('#mini-btn').hidden = !IN_APP || REMOTE;
 function isMini() { return document.body.classList.contains('mini'); }
@@ -1413,25 +1737,28 @@ async function setMini(on) {
   setTimeout(() => { map.invalidateSize(); miniFollow(); }, 200);
 }
 const miniKey = p => `${p.x},${p.y},${p.z}`;
-// Centre on Link where the game last saved, on his layer. True if that changed the layer (setLayer re-renders).
-function miniFollow() {
-  const p = state.progress && state.progress.player;
+// Centre on Link (live, or where the game last saved), on his layer. True if that changed the layer (setLayer
+// re-renders). keepZoom: a live step, a short glide at the zoom the map is at.
+function miniFollow(keepZoom = false) {
+  const p = playerPos();
   if (!isMini() || !p) return false;
   miniAt = miniKey(p);
   const layer = layerOf(p.y) !== state.layer;
   if (layer) setLayer(layerOf(p.y));
-  map.setView(toLatLng(p), Math.max(map.getZoom(), 1), { animate: false });
+  if (keepZoom) map.panTo(toLatLng(p), { animate: true, duration: 0.25, easeLinearity: 1, noMoveStart: true });
+  else map.setView(toLatLng(p), Math.max(map.getZoom(), 1), { animate: false });
   return layer;
 }
-// Before each renderPlayer: Link has moved (a new save) -> follow him, unless the map was just dragged.
+// Before each renderPlayer: Link has moved (live, or a new save) -> follow him, unless the map was just dragged or
+// is zooming.
 function miniTrack() {
   if (!isMini()) return false;
-  const p = state.progress && state.progress.player;
+  const p = playerPos();
   if (!p || miniKey(p) === miniAt) return false;
-  const wait = miniDragged + MINI_WAIT_MS - Date.now();
+  const wait = Math.max(miniDragged + MINI_WAIT_MS - Date.now(), map._animatingZoom ? 300 : 0);
   clearTimeout(miniTimer);
   if (wait > 0) { miniTimer = setTimeout(renderPlayer, wait); return false; }
-  return miniFollow();
+  return miniFollow(!!state.live);
 }
 map.on('dragstart dragend', () => { miniDragged = Date.now(); });
 $('#mini-btn').onclick = () => setMini(true);
@@ -1449,6 +1776,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && isMini()) setMini(f
     try { state.quests = (await getJSON('/data/quests.json')).quests; } catch { state.quests = null; }
     try { const o = await getJSON('/data/outfits.json'); state.outfits = o.sets; state.outfitStamp = o.built || 0; } catch { state.outfits = null; }
     setTab(state.tab);
+    if (state.reveal) { await loadSlots(); await syncReveal(); }   // before the first tiles are asked for
     setLayer(state.layer);
     renderLegend(); renderSummary();
     await loadSlots();
@@ -1459,4 +1787,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && isMini()) setMini(f
     setStatus(t('status.error', { error: tMsg(e.message) }), 'err');
   }
   setTimeout(poll, POLL_MS);
+  pollLive();
+  setTimeout(offerLiveGuide, 3000);   // the first answers only say the app has just begun to ask the game
 })();
