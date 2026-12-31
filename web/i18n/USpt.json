@@ -37,7 +37,7 @@
   "mystery.note": "Cada ? é algo que você não encontrou. As camadas abaixo só mostram o que você já encontrou.",
   "reveal.name": "Regiões inexploradas",
   "reveal.what": "Planta até a torre ser ativada",
-  "reveal.hint": "As regiões da superfície e do céu cuja Torre Panorâmica não foi ativada neste save mostram a planta do jogo. As Profundezas aparecem sempre inteiras: os arquivos do jogo não dizem até onde uma Radiciluz ilumina o mapa. Marcadores, nomes e busca continuam como estão.",
+  "reveal.hint": "As regiões da superfície e do céu cuja Torre Panorâmica não foi ativada neste save mostram a planta do jogo. As Profundezas aparecem sempre inteiras. Marcadores, nomes e busca continuam como estão.",
   "reveal.depths": "Profundezas: sempre inteiras",
   "reveal.drawing": "Desenhando a planta… {pct}%",
   "reveal.error": "Não foi possível mostrar as regiões inexploradas: {error}",

@@ -2,7 +2,7 @@
 
 Where the project stands, what was learned along the way, and what's next. Update it with each stage.
 
-## Live position (not released yet)
+## v1.11.0: live position (2026-12-31)
 
 - Link's arrow follows him while you play: `server.LiveGame` asks TotK Recomp's control socket (`pos` on
   `127.0.0.1:7777`) four times a second while a page wants it, `/api/live` passes it on, and `web/app.js` moves and
@@ -20,7 +20,7 @@ Where the project stands, what was learned along the way, and what's next. Updat
   live. The panel's line about the save no longer starts with *Live*, which now means the game's position.
 - `tests/test_live.py`: the replies as `docs/control.md` has them, and the poller against a stand-in for the game.
 
-## Unreleased: unexplored regions as the game's blueprint (issue #21, 2026-12-24)
+## v1.11.0: unexplored regions as the game's blueprint (issue #21, 2026-12-24)
 
 A switch under *Map view* at the top of the legend, off by default, as in botw-progress (its PR 21). `towerreveal.py`, `GET /api/reveal?slot=`,
 `syncReveal()` in `web/app.js`; phones may ask too and keep their own setting.
@@ -39,7 +39,11 @@ A switch under *Map view* at the top of the legend, off by default, as in botw-p
   a new `built`, so the tiles are drawn again and the old folder goes.
 - **Also changed:** the server's listen queue is 128 instead of 5 (map tiles were refused, and stayed blank, when the PC was
   busy; v1.10.1 too), and a save read during a rebuild no longer mixes old and new map data (`State._parsed`).
-- **Depths:** always whole. How far a Lightroot lights the map isn't in the game files, and a guess would look like a fact.
+- **Depths:** always whole. The app's texts said the game files don't tell how far a Lightroot lights the map; that was
+  wrong and is gone. `MinusFieldMapMaskParam` (in `Pack/Bootup`, `ModelSceneExtensionParam/Default`) has a scale per
+  Lightroot and 11 extra spots, and hyrule-progress 1.20.0 (`depthsmask.py`, MIT) draws the lit area from them. Could be
+  added here later.
+- **Credit:** finding where a mask goes follows hyrule-progress's `towerregions.py` (MIT); the notice is in `towerreveal.py`.
 - **Checked** with the owner's 1.4.3 files: each of the 15 towers alone uncovers its own region on both layers, and the
   tower table agrees with a separate analysis of all 120 tiles. Every zoom step on every layer with no, some and all towers,
   live saves, slot changes, reload, the phone view and the mini map layout. *Rebuild map data* with the setting on: 7 min 2 s,

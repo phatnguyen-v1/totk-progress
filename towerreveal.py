@@ -1,12 +1,16 @@
 """The map as your Skyview Towers have uncovered it: which towers uncover each map tile of the Surface and the Sky, and
-the game's own tiles for the ones that aren't all uncovered. (The Depths have one version of each tile: the Lightroots
-uncover them, and the game files don't say how far.)
+the game's own tiles for the ones that aren't all uncovered. (The Depths have one version of each tile: the game
+lights them around the Lightroots itself, which this app doesn't do.)
 
 The game has every tile in a version for each set of the towers that uncover it, with a letter per tower (T uncovered,
 F not), so nothing has to be blended: a region without its tower is a matter of which tile to show. The letters don't
 say whose they are. The game's mask of each tower's region (UI/Map/MainFieldOpenMask/G_OpenMask_<NN>, Tower<NN>) does,
 once it's known where on the map it goes: its size is a whole number of tiles, and it lies where it matches what single
 letters uncover. A tile's letters are its towers in ascending order.
+
+Finding that place (letter_parts, mask_pieces, place) follows hyrule-progress's games/totk/towerregions.py
+(https://github.com/coenraadhuman/hyrule-progress), Copyright (c) 2026 Coenraad Human, used under the MIT License: the
+same terms as this project's LICENSE.
 
 Tiles are drawn only when a save needs them, into tiles/reveal/<built>/<layer>/<lod>/<bits>/ (bit i: Tower<i + 1> is on;
 <built>: the map tiles they go with, so a rebuild draws them again), and kept.

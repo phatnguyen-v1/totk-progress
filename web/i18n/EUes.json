@@ -37,7 +37,7 @@
   "mystery.note": "Cada ? es algo que no has encontrado. Las capas de abajo solo muestran lo que ya has encontrado.",
   "reveal.name": "Regiones sin explorar",
   "reveal.what": "Plano hasta activar la atalaya",
-  "reveal.hint": "Las regiones de la superficie y del cielo cuya atalaya no está activada en esta partida muestran el plano del juego. El subsuelo se ve siempre entero: los archivos del juego no dicen hasta dónde ilumina el mapa una raíz. Los marcadores, los nombres y la búsqueda no cambian.",
+  "reveal.hint": "Las regiones de la superficie y del cielo cuya atalaya no está activada en esta partida muestran el plano del juego. El subsuelo se ve siempre entero. Los marcadores, los nombres y la búsqueda no cambian.",
   "reveal.depths": "El subsuelo se ve siempre entero",
   "reveal.drawing": "Dibujando el plano… {pct} %",
   "reveal.error": "No se pueden mostrar las regiones sin explorar: {error}",

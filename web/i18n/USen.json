@@ -37,7 +37,7 @@
   "mystery.note": "Each ? is something you haven't found. The layers below only show what you've found.",
   "reveal.name": "Unexplored regions",
   "reveal.what": "Blueprint until the tower is on",
-  "reveal.hint": "Regions of the Surface and the Sky whose Skyview Tower this save hasn't activated show the game's blueprint. The Depths always show in full: the game files don't say how far a Lightroot lights the map. Markers, names and search stay as they are.",
+  "reveal.hint": "Regions of the Surface and the Sky whose Skyview Tower this save hasn't activated show the game's blueprint. The Depths always show in full. Markers, names and search stay as they are.",
   "reveal.depths": "The Depths always show in full",
   "reveal.drawing": "Drawing the blueprint… {pct}%",
   "reveal.error": "Unexplored regions can't be shown: {error}",

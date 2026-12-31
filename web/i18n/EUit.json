@@ -37,7 +37,7 @@
   "mystery.note": "Ogni ? è qualcosa che non hai trovato. I livelli qui sotto mostrano solo ciò che hai trovato.",
   "reveal.name": "Regioni inesplorate",
   "reveal.what": "Vuote finché la torre non è attiva",
-  "reveal.hint": "Le regioni della superficie e del cielo la cui torre topografica non è attivata in questo salvataggio mostrano la mappa vuota del gioco. Il sottosuolo si vede sempre per intero: i file del gioco non dicono fin dove una radice illumina la mappa. Indicatori, nomi e ricerca restano come sono.",
+  "reveal.hint": "Le regioni della superficie e del cielo la cui torre topografica non è attivata in questo salvataggio mostrano la mappa vuota del gioco. Il sottosuolo si vede sempre per intero. Indicatori, nomi e ricerca restano come sono.",
   "reveal.depths": "Il sottosuolo si vede per intero",
   "reveal.drawing": "Disegno della mappa vuota… {pct}%",
   "reveal.error": "Impossibile mostrare le regioni inesplorate: {error}",

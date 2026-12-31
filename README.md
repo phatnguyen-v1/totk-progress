@@ -46,8 +46,8 @@ icons. All the **?** markers share one *Undiscovered* filter, so the filters can
 
 **Unexplored regions as the game's blueprint** (*Unexplored regions* under *Map view*, off by default): regions of the Surface and
 the Sky whose Skyview Tower the save you're viewing hasn't activated look as they do on the game's own map before you get
-there. Activate a tower and its region appears once the game has saved. The Depths always show in full: the game files
-don't say how far a Lightroot lights the map. Markers, names and search stay as they are, and each phone or tablet has its
+there. Activate a tower and its region appears once the game has saved. The Depths always show in full, also around
+Lightroots you haven't lit. Markers, names and search stay as they are, and each phone or tablet has its
 own setting. The app draws the pictures from your game files the first time a save needs them: a few seconds, or up to
 about half a minute for a save without any towers. They are kept, usually 50 to 150 MB, until *Rebuild map data* replaces
 them.
@@ -220,6 +220,22 @@ for the formats and save flags. The map icons are the game's own map, item and c
 taken from your files; the app's own SVG icons (`web/icons/`) are used when they're not available.
 Korok puzzle types and routes come from the game's placement data too. Nothing is downloaded, and
 nothing game-derived is shipped in this repository, so the app needs TotK Recomp's game files.
+
+## Thanks
+
+- [coenraadhuman](https://github.com/coenraadhuman), whose [hyrule-progress](https://github.com/coenraadhuman/hyrule-progress)
+  showed regions without their tower as the game's blueprint first, and who suggested it here
+  ([#21](https://github.com/phatnguyen-v1/totk-progress/issues/21)). How `towerreveal.py` finds each tower's region follows
+  their code (MIT License).
+- [eUnisk](https://github.com/eUnisk) for showing Link at a shrine's entrance
+  ([#18](https://github.com/phatnguyen-v1/totk-progress/pull/18)), the closer zoom
+  ([#5](https://github.com/phatnguyen-v1/totk-progress/pull/5)) and the fix for download managers grabbing the map tiles
+  ([#4](https://github.com/phatnguyen-v1/totk-progress/pull/4)).
+- [valentderah](https://github.com/valentderah) and the [TotK Recomp](https://github.com/valentderah/totk-pc-recomp)
+  project, for the port itself and for taking in the read-only connection the live position uses
+  ([#1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)).
+- [ali-ee](https://github.com/ali-ee), whose [BotW fork](https://github.com/ali-ee/botw-progress) showed area names
+  first, and [Hyrule Compass](https://github.com/Talha-Gencan/Hyrule-Compass) by Talha-Gencan for the idea of the hints.
 
 ## Code signing policy
 

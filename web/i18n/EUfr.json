@@ -37,7 +37,7 @@
   "mystery.note": "Chaque ? est quelque chose que vous n'avez pas trouvé. Les calques ci-dessous n'affichent que ce que vous avez trouvé.",
   "reveal.name": "Régions inexplorées",
   "reveal.what": "Plan tant que la tour est inactive",
-  "reveal.hint": "Les régions de la surface et du ciel dont la tour de reconnaissance n'est pas activée dans cette sauvegarde affichent le plan du jeu. Les Profondeurs sont toujours affichées en entier : les fichiers du jeu ne disent pas jusqu'où une racine éclaire la carte. Les marqueurs, les noms et la recherche ne changent pas.",
+  "reveal.hint": "Les régions de la surface et du ciel dont la tour de reconnaissance n'est pas activée dans cette sauvegarde affichent le plan du jeu. Les Profondeurs sont toujours affichées en entier. Les marqueurs, les noms et la recherche ne changent pas.",
   "reveal.depths": "Profondeurs : toujours en entier",
   "reveal.drawing": "Dessin du plan… {pct} %",
   "reveal.error": "Impossible d'afficher les régions inexplorées : {error}",
