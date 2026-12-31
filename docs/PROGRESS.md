@@ -59,7 +59,9 @@ A switch under *Map view* at the top of the legend, off by default, as in botw-p
     ones never load the map's tile. On disk: `depths.json` and the grid, 1.6 MB, whatever the save.
   - **Checked:** the game's own shader, translated and run on the real settings, gives the same mask to 0.00002 with 0, 1, 40
     and 120 Lightroots lit. Every lit one is uncovered, no unlit one, and with all 120 lit the whole mask is.
-  - **Not checked:** side by side with the game's map.
+  - The owner compared it with the game's own map (2026-12-31, a save with one Lightroot lit): it matches.
+  - **Not checked in the game:** many Lightroots lit, and the bands in the empty strip outside the mask when ones near the
+    border are.
 - **Credit:** finding where a mask goes follows hyrule-progress's `towerregions.py`, and the way to the Lightroots' settings
   started from its `depthsmask.py` (both MIT); the notices are in `towerreveal.py` and `depthsreveal.py`.
 - **Checked** with the owner's 1.4.3 files: each of the 15 towers alone uncovers its own region on both layers, and the
