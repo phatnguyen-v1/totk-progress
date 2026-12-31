@@ -4,6 +4,7 @@ Layers: G = surface, S = sky, U = depths. Each layer is a 12 x 10 grid of tiles 
 units (x -6000..6000, z -5000..5000), in five detail levels: 00 = 3000 px, 01 = 840 px, 02 = 300 px,
 03 = 135 px, 04 = 27 px. Tiles are ASTC compressed (sRGB) in the Switch's block-linear layout.
 """
+import re
 import struct
 
 import texture2ddecoder
@@ -91,34 +92,66 @@ LAYERS = {'surface': 'G', 'sky': 'S', 'depths': 'U'}
 TILES_VERSION = 2
 
 
-def pick_variants(romfs, prefix):
-    """{(layer, lod, col, row): romfs path} choosing the fully revealed, complete variant of each tile.
+TILES = 'UI/Map/MainField/'
+_NAME = re.compile(r'([GSU])_(\d\d)-(\d\d)_(\d\d)((?:_[TFAB]+)*)\.bntx\.zs$')
+
+
+def tile_versions(romfs, prefix=TILES):
+    """{(layer, lod, col, row): {region letters: romfs path}}: each tile's versions, complete and in one world state.
 
     Names are <L>_<CC>-<RR>_<LOD> plus suffix parts: region letters (T revealed / F not) and A/B world-state
     letters, e.g. _TT, _T_A, _T_A_A. A tile with fewer parts than its siblings is a transparent overlay
-    (just islands, nothing behind them), so the most parts wins first, then the most T, then A over B.
+    (just islands, nothing behind them), so the most parts wins first, then A over B.
     """
-    import re
-    rx = re.compile(r'([GSU])_(\d\d)-(\d\d)_(\d\d)((?:_[TFAB]+)*)\.bntx\.zs$')
     best = {}
     for path in romfs.find(prefix):
-        m = rx.search(path)
+        m = _NAME.search(path)
         if not m:
             continue
         layer, col, row, lod, suffix = m.groups()
         parts = [x for x in suffix.split('_') if x]
-        letters = ''.join(parts)
-        score = (len(parts), letters.count('T') - letters.count('F'), letters.count('A') - letters.count('B'))
-        key = (layer, lod, int(col), int(row))
-        if key not in best or score > best[key][0]:
-            best[key] = (score, path)
-    return {k: v[1] for k, v in best.items()}
+        letters = ''.join(x for x in parts if x[0] in 'TF')
+        state = ''.join(x for x in parts if x[0] in 'AB')
+        score = (len(parts), state.count('A') - state.count('B'))
+        versions = best.setdefault((layer, lod, int(col), int(row)), {})
+        if letters not in versions or score > versions[letters][0]:
+            versions[letters] = (score, path)
+    return {tile: {letters: path for letters, (_, path) in versions.items()} for tile, versions in best.items()}
+
+
+def pick_variants(romfs, prefix):
+    """{(layer, lod, col, row): romfs path} of the fully revealed version of each tile: the one with the most T."""
+    return {tile: versions[max(versions, key=lambda letters: letters.count('T') - letters.count('F'))]
+            for tile, versions in tile_versions(romfs, prefix).items()}
 
 
 # The detail levels the map uses, coarse to fine. 00 (3000 px a tile) is for zooming in as far as the game's own map;
 # each of its tiles is cut into SPLIT x SPLIT pieces so the page loads only the 750 px pieces on screen.
 LODS = ('02', '01', '00')
 SPLIT = {'00': 4}
+
+
+def pieces(lod, col, row):
+    """The files a tile is saved as: [(name, the piece's column and row inside the tile)]."""
+    n = SPLIT.get(lod, 1)
+    return [(f'{col}-{row}.webp' if n == 1 else f'{col}-{row}-{sx}-{sy}.webp', sx, sy) for sy in range(n) for sx in range(n)]
+
+
+def draw_tile(romfs, path, folder, lod, col, row, method=4):
+    """Decode the tile at `path` and save it to `folder`, each file replaced once it's ready, the last of `pieces`
+    last. `method`: how hard WebP tries to make it small (0 to 6)."""
+    from PIL import Image
+    folder.mkdir(parents=True, exist_ok=True)
+    w, h, px = decode_bntx(romfs.read(path))
+    img = Image.frombytes('RGBA', (w, h), px).convert('RGB')
+    n = SPLIT.get(lod, 1)
+    pw, ph = w // n, h // n
+    for name, sx, sy in pieces(lod, col, row):
+        dest = folder / name
+        tmp = dest.with_suffix('.part')
+        part = img if n == 1 else img.crop((sx * pw, sy * ph, (sx + 1) * pw, (sy + 1) * ph))
+        part.save(tmp, 'WEBP', quality=80, method=method)
+        tmp.replace(dest)
 
 
 def build_tiles(romfs, out_dir, lods=LODS, progress=None, redraw=False):
@@ -137,24 +170,13 @@ def build_tiles(romfs, out_dir, lods=LODS, progress=None, redraw=False):
     if old != TILES_VERSION:
         import shutil
         shutil.rmtree(out_dir, ignore_errors=True)
-    chosen = pick_variants(romfs, 'UI/Map/MainField/')
+    chosen = pick_variants(romfs, TILES)
     todo = [(name, lod, col, row, path) for (code, lod, col, row), path in sorted(chosen.items())
             for name, c in LAYERS.items() if c == code and lod in lods]
-    from PIL import Image
     for i, (name, lod, col, row, path) in enumerate(todo):
-        n = SPLIT.get(lod, 1)
-        pieces = [(out_dir / name / lod / (f'{col}-{row}.webp' if n == 1 else f'{col}-{row}-{sx}-{sy}.webp'), sx, sy)
-                  for sy in range(n) for sx in range(n)]
-        if redraw or not all(dest.is_file() for dest, _, _ in pieces):
-            pieces[0][0].parent.mkdir(parents=True, exist_ok=True)
-            w, h, px = decode_bntx(romfs.read(path))
-            img = Image.frombytes('RGBA', (w, h), px).convert('RGB')
-            pw, ph = w // n, h // n
-            for dest, sx, sy in pieces:
-                tmp = dest.with_suffix('.part')
-                part = img if n == 1 else img.crop((sx * pw, sy * ph, (sx + 1) * pw, (sy + 1) * ph))
-                part.save(tmp, 'WEBP', quality=80, method=4)
-                tmp.replace(dest)
+        folder = out_dir / name / lod
+        if redraw or not all((folder / piece).is_file() for piece, _, _ in pieces(lod, col, row)):
+            draw_tile(romfs, path, folder, lod, col, row)
         report((i + 1) / len(todo), f'Drawing the {name} map… {i + 1}/{len(todo)}')
     (out_dir / 'meta.json').write_text(json.dumps({
         'version': TILES_VERSION, 'built': int(__import__('time').time()), 'source': 'game', 'format': 'webp', 'lods': list(lods),
