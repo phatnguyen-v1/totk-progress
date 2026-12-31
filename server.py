@@ -475,7 +475,8 @@ def save_config(cfg):
 
 LIVE_PORT = 7777        # TotK Recomp's control port when it is started with TOTK_CONTROL=7777 (or control = 7777)
 LIVE_POLL_S = 0.25      # four times a second while the game answers
-LIVE_STALE_S = 2.0      # no good answer for this long: not live any more
+LIVE_STALE_S = 3.0      # no good answer for this long: not live any more (longer than LIVE_TIMEOUT_S and a poll)
+LIVE_BUSY_S = 30.0      # the same while the game is there but too busy loading to answer: Link stands still then
 LIVE_IDLE_S = 6.0       # stop asking the game when no page has asked /api/live for this long
 LIVE_TIMEOUT_S = 1.5    # connect and reply timeout; a reply normally comes within one frame
 _YAW = re.compile(r'(?:^|\s)yaw=(-?\d+(?:\.\d+)?)(?:\s|$)')
@@ -548,8 +549,10 @@ class LiveGame:
     was started with TOTK_CONTROL=<port> or has `control = <port>` in totk.ini). Text in, one JSON line out. This
     only ever sends `help` (once per connection), `pos` and, where the socket lists it, `x-scene`: all three only
     read. A thread asks four times a second while a page wants the live position (it polls /api/live) and nothing at
-    all otherwise; while the game isn't there it tries again after 1, 2, 4 ... up to 10 seconds. A connection that
-    stops answering is closed and opened anew. The same shape as the BotW Progress Map's poller for Savage Wind.
+    all otherwise; while the game isn't there it tries again after 1, 2 and then every 4 seconds. A connection that
+    stops answering is closed and opened anew. The game answers between frames, so while a save loads it accepts
+    connections but may not answer for seconds: what it last said then stands (a position for up to LIVE_BUSY_S), and
+    it is asked again at once. The same shape as the BotW Progress Map's poller for Savage Wind.
 
     Inside a shrine `pos` gives the shrine's own coordinates. TotK Recomp's own socket can't tell that yet; a socket
     that answers `x-scene` (totk-live-bridge does) names the shrine, and /api/live then carries `shrine`."""
@@ -562,6 +565,7 @@ class LiveGame:
         self.wanted = 0.0          # monotonic time of the last /api/live
         self.result = {'live': False, 'in_world': False, 'reason': 'missing'}
         self.good_at = None        # monotonic time of the last position
+        self.busy = False          # connected, but the last request got no answer in time
         self.seq = 0
         self.thread = None
         self.stop = False          # set when the port changes: the old thread ends, status() starts a new one
@@ -576,7 +580,7 @@ class LiveGame:
             out = dict(self.result)
             if out.get('live'):
                 age = time.monotonic() - self.good_at
-                if age > LIVE_STALE_S:
+                if age > (LIVE_BUSY_S if self.busy else LIVE_STALE_S):
                     out = {'live': False, 'in_world': False, 'reason': 'stale'}
                 else:
                     out['age_ms'] = round(age * 1000)
@@ -585,6 +589,7 @@ class LiveGame:
 
     def _set(self, r):
         with self.lock:
+            self.busy = False
             if r.get('live'):
                 self.seq += 1
                 r['seq'] = self.seq
@@ -613,6 +618,7 @@ class LiveGame:
 
     def _run(self):
         sock, buf, backoff, scene = None, b'', 1.0, False
+        answered = False   # the game has answered, and its port has been open ever since
         inside = None   # (shrine, its own coordinates Link was last at) while he is in one
         try:
             while True:
@@ -649,14 +655,24 @@ class LiveGame:
                             if shrine:
                                 r['shrine'] = shrine
                     self._set(r)
+                    answered = r.get('reason') != 'unreadable'
                     backoff = 1.0
                     wait = LIVE_POLL_S - (time.monotonic() - started)
-                except OSError:   # refused (game not running or no TOTK_CONTROL), timed out, closed
+                except OSError as e:   # refused (game not running or no TOTK_CONTROL), timed out, closed
+                    # Connected, but no answer in time: the game is there and busy loading. (A connect that times
+                    # out is no game: Windows can take longer than the timeout to refuse one.)
+                    busy = answered and sock is not None and isinstance(e, TimeoutError)
                     if sock is not None:
                         sock.close()
                         sock = None
-                    self._set({'live': False, 'in_world': False, 'reason': 'missing'})
-                    wait, backoff = backoff, min(backoff * 2, 10.0)
+                    if busy:
+                        with self.lock:
+                            self.busy = True
+                        wait = LIVE_POLL_S
+                    else:
+                        answered = False
+                        self._set({'live': False, 'in_world': False, 'reason': 'missing'})
+                        wait, backoff = backoff, min(backoff * 2, 4.0)
                 time.sleep(max(wait, 0.02))
         finally:
             if sock is not None:
@@ -774,7 +790,7 @@ class State:
             traceback.print_exc()
 
     UI_PREFS = {'off', 'known', 'mode', 'layer', 'tab', 'slot', 'qmode', 'qtargets', 'qstarts', 'qopen', 'omode', 'oopen',
-                'mystery', 'updateSkip', 'live'}
+                'mystery', 'updateSkip', 'live', 'liveGuide'}
 
     def set_prefs(self, values):
         """View settings of the page (legend, filters, layer, tab, ...), kept in config.json so they survive

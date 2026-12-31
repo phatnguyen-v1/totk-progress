@@ -91,6 +91,22 @@ select, input[type=search] {
 .layers button.on { background: var(--line); color: var(--text); }
 .layers button[hidden] { display: none; }
 .layers .find-link { border-left: 1px solid var(--line); border-radius: 0 999px 999px 0; }
+.layers .live-chip { padding-left: 8px; white-space: nowrap; }
+.layers .live-chip.on { background: none; }
+.live-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.on > .live-dot { background: var(--done); border-color: var(--done); }
+.near > .live-dot { border-color: var(--gold); }
+/* how to turn on the live position: shown once, and again from the chip */
+.live-guide { position: absolute; right: 18px; top: 64px; z-index: 940; width: min(320px, calc(100vw - 36px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; line-height: 1.4; }
+.live-guide[hidden] { display: none; }
+.live-guide p, .live-guide ol { margin: 0; }
+.live-guide ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.live-guide-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 2px; }
+.live-guide-foot .btn { white-space: nowrap; flex: none; }
+.live-guide-msg { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font-size: 12.5px; }
+.live-guide-msg.on { color: var(--done); }
 .mk.player img { transform: none; filter: drop-shadow(0 0 4px rgba(255, 214, 64, .9)); }
 /* live from the running game (/api/live): a cyan glow, and short glides between the 4-a-second updates */
 .mk.player.live img { filter: drop-shadow(0 0 5px rgba(90, 220, 255, .95)); }
@@ -285,10 +301,11 @@ body.tab-quests .view-map, body.tab-outfits .view-map { display: none !important
   /* longer layer names (e.g. Russian, German) scroll inside the bar rather than off the screen */
   .layers { top: 56px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
   .layers button { padding: 6px 10px; white-space: nowrap; flex: none; }
+  .live-guide { top: 106px; }
   .leaflet-control-zoom { display: none; }   /* pinch to zoom; frees the corner for the panel button */
 }
 @media (max-width: 420px) {
-  .layers button { padding: 6px 7px; gap: 4px; }
+  .layers button { padding: 6px 5px; gap: 4px; }
 }
 
 /* settings: open on your phone */
@@ -324,7 +341,7 @@ body.tab-quests .view-map, body.tab-outfits .view-map { display: none !important
 
 /* mini map (app window only, setMini in app.js): a small window on top of the game with just the map, Link and
    the zoom buttons, and a button back to the full window. No layer buttons: it goes to the layer Link is on. */
-body.mini #panel, body.mini #layers, body.mini .share-btn, body.mini .share-pop, body.mini .panel-toggle,
+body.mini #panel, body.mini #layers, body.mini .live-guide, body.mini .share-btn, body.mini .share-pop, body.mini .panel-toggle,
 body.mini .panel-scrim, body.mini .leaflet-control-attribution { display: none !important; }
 body.mini { display: block; }
 body.mini #main { position: fixed; inset: 0; }

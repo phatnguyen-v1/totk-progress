@@ -8,11 +8,16 @@ Where the project stands, what was learned along the way, and what's next. Updat
   `127.0.0.1:7777`) four times a second while a page wants it, `/api/live` passes it on, and `web/app.js` moves and
   turns the arrow. Without an answer the map shows the last save, as before. The mini map follows live too.
 - The socket is our own PR to TotK Recomp ([#1148](https://github.com/valentderah/totk-pc-recomp/pull/1148)), merged into
-  its `dev` on 2026-12-29 (`490d1ab6`). 0.6.0-rc3 doesn't have it: players need the next version.
+  its `dev` on 2026-12-29 (`490d1ab6`) and released in 0.6.0 (2026-12-31), the oldest version players can use.
 - Players turn it on with F1, *Game* tab, *Connection for map apps*. The hint in Settings uses that switch's exact name
   in each language (`runtime/ui_text/<lang>.inc` there).
 - Known limit: inside a shrine the position is the shrine's own, and the socket can't say so. With `x-scene`
   (totk-live-bridge) Link is shown at the entrance (PR #18 by eUnisk).
+- While a save loads, the game accepts connections but may not answer for seconds. The last status then stands (a
+  position for up to 30 s, `LIVE_BUSY_S`), so the arrow doesn't jump to the last save and back. Checked with 0.6.0.
+- A guide card shows the two steps until it was closed or the connection worked once (`liveGuide` in the prefs). The chip
+  beside the Link button says *Live* or *Not live* and opens the card again. Phones get no card, and the chip only while
+  live. The panel's line about the save no longer starts with *Live*, which now means the game's position.
 - `tests/test_live.py`: the replies as `docs/control.md` has them, and the poller against a stand-in for the game.
 
 ## v1.10.1: small ports from the BotW app (2026-12-17)

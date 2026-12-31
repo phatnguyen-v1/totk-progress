@@ -136,10 +136,10 @@ Normally Link's arrow is where the game last saved. The map can also follow him 
 
 1. In TotK Recomp, press **F1** and turn on **Connection for map apps** (**Game** tab, under *Companion apps*).
 2. That's all: the map asks the game where Link is and which way he faces, four times a second, and turns the arrow to
-   match. **⚙** → *Live position* says whether it's connected and switches it off.
+   match. *Live* beside the *Link* button says it's connected; click it to see these steps again. **⚙** → *Live
+   position* switches it off.
 
-This needs a TotK Recomp version with that switch, which is newer than 0.6.0-rc3. Without it, the map works from your
-saves as before.
+This needs TotK Recomp 0.6.0 or newer. With an older version, the map works from your saves as before.
 
 The connection stays on your PC (`127.0.0.1`, port 7777) and only reads: the app sends `help`, `pos` and, where the
 other side has it, `x-scene`, and nothing in the game can be changed through it. For another port, set `control = <port>`

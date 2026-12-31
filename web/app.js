@@ -746,6 +746,48 @@ function renderLiveStatus() {
   if (el && Date.now() >= liveErrorUntil) el.textContent = t('live.status.' + state.liveReason, { port: state.livePort });
   const box = $('#live-port');
   if (box && document.activeElement !== box) box.value = state.livePort;
+  renderLiveChip();
+  renderLiveGuide();
+}
+
+// The chip beside the Link button says whether he is followed live, and opens the guide: how to turn the connection
+// on in the game. The guide also comes up by itself until it was closed or the connection worked once (kept as
+// liveGuide). A phone can't press F1 on the PC: it gets no guide, and the chip only while live.
+const GUIDE_DONE_MS = 4000;   // how long the guide stays to say that it worked
+let guideTimer = null;
+function renderLiveChip() {
+  const chip = $('#live-chip'), on = !!state.live;
+  chip.hidden = !state.liveOn || (REMOTE && !on);
+  chip.classList.toggle('on', on);
+  chip.classList.toggle('near', state.liveReason === 'not_in_world');
+  chip.lastElementChild.textContent = t(on ? 'live.chip.on' : 'live.chip.off');
+}
+function renderLiveGuide() {
+  const el = $('#live-guide');
+  if (el.hidden) return;
+  if (!state.liveOn) { showLiveGuide(false); return; }
+  const msg = $('#live-guide-msg'), on = !!state.live;
+  const text = state.liveReason === 'missing' ? t('live.guide.waiting') : t('live.status.' + state.liveReason, { port: state.livePort });
+  msg.classList.toggle('on', on);
+  msg.classList.toggle('near', state.liveReason === 'not_in_world');
+  if (msg.lastElementChild.textContent !== text) msg.lastElementChild.textContent = text;   // read out only when it changes
+  if (on && !store.get('liveGuide', false)) {   // it worked: say so for a moment, then out of the way
+    store.set('liveGuide', true);
+    guideTimer = setTimeout(() => showLiveGuide(false), GUIDE_DONE_MS);
+  }
+}
+function showLiveGuide(on) {
+  clearTimeout(guideTimer);
+  $('#live-guide').hidden = !on;
+  $('#live-chip').setAttribute('aria-expanded', on);
+  if (on) renderLiveGuide();
+}
+function closeLiveGuide() { store.set('liveGuide', true); showLiveGuide(false); }
+// Once the game had time to answer: someone who already has the connection on needs no guide.
+function offerLiveGuide() {
+  if (REMOTE || !state.liveOn || isMini() || store.get('liveGuide', false)) return;
+  if (state.live || state.liveReason === 'not_in_world') store.set('liveGuide', true);
+  else showLiveGuide(true);
 }
 
 function renderLegend() {
@@ -1324,6 +1366,9 @@ $('#live-on').onchange = e => {
   pollLive();
 };
 renderLiveStatus();
+$('#live-chip').disabled = REMOTE;
+$('#live-chip').onclick = () => { if ($('#live-guide').hidden) showLiveGuide(true); else closeLiveGuide(); };
+$('#live-guide-close').onclick = $('#live-guide-ok').onclick = closeLiveGuide;
 
 // ---------- Open on your phone
 function renderLan(st) {
@@ -1573,4 +1618,5 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && isMini()) setMini(f
   }
   setTimeout(poll, POLL_MS);
   pollLive();
+  setTimeout(offerLiveGuide, 3000);   // the first answers only say the app has just begun to ask the game
 })();

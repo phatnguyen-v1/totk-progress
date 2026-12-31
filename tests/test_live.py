@@ -1,7 +1,10 @@
 """The live position: reading the control socket's replies, and the poller against a stand-in for the game."""
+import json
+import re
 import socket
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -162,11 +165,62 @@ def test_game_closed(play):
     assert wait_for(live, lambda s: not s['live'])['reason'] in ('missing', 'stale')
 
 
-def test_game_that_stops_answering(play):
+def test_game_that_stops_answering(play, monkeypatch):
+    monkeypatch.setattr(server, 'LIVE_BUSY_S', 3.0)
     game, live = play()
     wait_for(live, lambda s: s['live'])
     game.replies['pos'] = None
     assert wait_for(live, lambda s: not s['live'])['reason'] in ('missing', 'stale')
+
+
+def reasons_while(live, seconds):
+    """Every status shown in this time, as the page would see it."""
+    seen, end = set(), time.monotonic() + seconds
+    while time.monotonic() < end:
+        status = live.status()
+        seen.add('live' if status['live'] else status['reason'])
+        time.sleep(0.02)
+    return seen
+
+
+def test_loading_a_save_does_not_look_like_a_closed_game(play, monkeypatch):
+    # While a save loads the game takes the connection but answers nothing for seconds
+    monkeypatch.setattr(server, 'LIVE_TIMEOUT_S', 0.2)
+    game, live = play(pos=NO_SAVE)
+    wait_for(live, lambda s: s['reason'] == 'not_in_world')
+    game.replies.update(help=None, pos=None)
+    assert reasons_while(live, 1.5) == {'not_in_world'}
+    game.replies.update(help=HELP, pos=POS)
+    wait_for(live, lambda s: s['live'], seconds=1)   # asked again at once, not after a growing wait
+
+
+def test_a_busy_game_keeps_the_last_position_for_a_while(play, monkeypatch):
+    monkeypatch.setattr(server, 'LIVE_TIMEOUT_S', 0.2)
+    monkeypatch.setattr(server, 'LIVE_STALE_S', 0.8)
+    monkeypatch.setattr(server, 'LIVE_BUSY_S', 2.5)
+    game, live = play()
+    wait_for(live, lambda s: s['live'])
+    game.replies.update(help=None, pos=None)
+    assert reasons_while(live, 1.8) == {'live'}
+    # A game that hangs for good: not live, but not taken for a closed one either
+    wait_for(live, lambda s: not s['live'])
+    assert reasons_while(live, 1) == {'stale'}
+
+
+def test_closed_while_loading(play, monkeypatch):
+    monkeypatch.setattr(server, 'LIVE_TIMEOUT_S', 0.2)
+    game, live = play(pos=NO_SAVE)
+    wait_for(live, lambda s: s['reason'] == 'not_in_world')
+    game.replies.update(help=None, pos=None)
+    time.sleep(0.5)
+    game.close()
+    wait_for(live, lambda s: s['reason'] == 'missing')
+
+
+def test_a_port_that_never_answers_is_no_game(play, monkeypatch):
+    monkeypatch.setattr(server, 'LIVE_TIMEOUT_S', 0.2)
+    game, live = play(help=None, pos=None)
+    assert reasons_while(live, 1) == {'missing'}
 
 
 def test_shrine_until_the_position_is_the_worlds_again(play):
@@ -178,3 +232,17 @@ def test_shrine_until_the_position_is_the_worlds_again(play):
     assert wait_for(live, lambda s: s['seq'] > seen + 2)['shrine'] == 'Dungeon062'
     game.replies['pos'] = pos_at(900, 120, 850)
     assert 'shrine' not in wait_for(live, lambda s: s.get('x') == 900)
+
+
+def test_every_language_has_the_live_texts():
+    folder = Path(__file__).parent.parent / 'web' / 'i18n'
+    english = json.loads((folder / 'USen.json').read_text('utf-8'))
+    keys = {k for k in english if k.startswith('live.')}
+    assert {'live.guide.step1', 'live.guide.step2', 'live.chip.on', 'live.chip.off'} <= keys
+    for f in folder.glob('*.json'):
+        if f.stem in server.I18N_PARENT:   # a regional variant takes them from its parent
+            continue
+        texts = json.loads(f.read_text('utf-8'))
+        assert {k for k in texts if k.startswith('live.')} == keys, f.name
+        for k in keys:
+            assert set(re.findall(r'{\w+}', texts[k])) == set(re.findall(r'{\w+}', english[k])), (f.name, k)
