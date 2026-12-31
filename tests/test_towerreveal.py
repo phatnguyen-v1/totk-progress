@@ -343,7 +343,7 @@ def test_every_language_has_the_settings_words(path):
     import server
     words, english = server.ui_strings(path.stem)['strings'], server.ui_strings('USen')['strings']
 
-    keys = ['reveal.toggle', 'reveal.hint', 'reveal.drawing', 'reveal.error']
+    keys = ['view.title', 'reveal.name', 'reveal.what', 'reveal.depths', 'mystery.name', 'mystery.what', 'reveal.hint', 'reveal.drawing', 'reveal.error']
     assert '{pct}' in words['reveal.drawing']
     assert '{error}' in words['reveal.error']
     assert path.stem == 'USen' or all(words[k] != english[k] for k in keys)

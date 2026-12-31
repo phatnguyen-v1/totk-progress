@@ -40,11 +40,11 @@ carry, and where to get it: the shop and its price (rupees, or poes at the Barga
 treasure chest. "Show on map" marks the shop or chest. Filters: Missing, Have, Upgrade (have it, not
 fully upgraded), All.
 
-**Spoiler-free mode** (the checkbox at the top of the map legend) shows everything you haven't found
+**Spoiler-free mode** (under *Map view* at the top of the map legend) shows everything you haven't found
 yet as a plain **?**: no name, no chest contents, no Korok puzzle. Things you've found keep their
 icons. All the **?** markers share one *Undiscovered* filter, so the filters can't give away what each one is.
 
-**Unexplored regions as the game's blueprint** (a checkbox in the map legend, off by default): regions of the Surface and
+**Unexplored regions as the game's blueprint** (*Unexplored regions* under *Map view*, off by default): regions of the Surface and
 the Sky whose Skyview Tower the save you're viewing hasn't activated look as they do on the game's own map before you get
 there. Activate a tower and its region appears once the game has saved. The Depths always show in full: the game files
 don't say how far a Lightroot lights the map. Markers, names and search stay as they are, and each phone or tablet has its

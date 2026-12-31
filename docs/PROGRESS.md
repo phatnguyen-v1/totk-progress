@@ -22,7 +22,7 @@ Where the project stands, what was learned along the way, and what's next. Updat
 
 ## Unreleased: unexplored regions as the game's blueprint (issue #21, 2026-12-24)
 
-A checkbox in the legend, off by default, as in botw-progress (its PR 21). `towerreveal.py`, `GET /api/reveal?slot=`,
+A switch under *Map view* at the top of the legend, off by default, as in botw-progress (its PR 21). `towerreveal.py`, `GET /api/reveal?slot=`,
 `syncReveal()` in `web/app.js`; phones may ask too and keep their own setting.
 
 - **The tiles:** `UI/Map/MainField/<layer>_<col>-<row>_<lod>_<letters>.bntx.zs` has one letter per tower that uncovers the
