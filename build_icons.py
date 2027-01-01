@@ -19,7 +19,7 @@ import gamefiles
 import maptiles
 from paths import ASSETS
 
-VERSION = 3  # bump when the icon set or its drawing changes: the app then rebuilds it
+VERSION = 4  # bump when the icon set or its drawing changes: the app then rebuilds it
 SIZE = 96  # output px; markers are drawn at 20-24 css px, so this stays sharp on high-dpi screens
 
 # name: (kind, source, colour)
@@ -57,6 +57,24 @@ RECIPES = {
     'sky': ('mask', 'MapTabIcon_Sky^s', (255, 255, 255)),
     'surface': ('mask', 'MapTabIcon_Ground^s', (255, 255, 255)),
     'depths': ('mask', 'MapTabIcon_Cave^s', (255, 255, 255)),
+    # Player-placed map stamps (multiplied warm yellow so inner dark outlines are preserved)
+    'stamp_sword': ('ui', 'MapIconWeapon_72x72^w', (255, 220, 80)),
+    'stamp_pot': ('ui', 'MapIconCuisine_72x72^w', (255, 220, 80)),
+    'stamp_human': ('ui', 'MapIconHuman_72x72^w', (255, 220, 80)),
+    'stamp_rhombus': ('ui', 'MapIconSquare_72x72^w', (255, 220, 80)),
+    'stamp_heart': ('ui', 'MapIconHeart_72x72^w', (255, 220, 80)),
+    'stamp_star': ('ui', 'MapIconStar_72x72^w', (255, 220, 80)),
+    'stamp_treasure_box': ('ui', 'MapIconTreasureBox_72x72^w', (255, 220, 80)),
+    'stamp_skull': ('ui', 'MapIconSkull_72x72^w', (255, 220, 80)),
+    'stamp_leaf': ('ui', 'MapIconLeaf_72x72^w', (255, 220, 80)),
+    'stamp_ore': ('ui', 'MapIconOre_72x72^w', (255, 220, 80)),
+    # Player-placed map pins (beacons)
+    'pin_red': ('mask', 'MapPinIconSmall0_00^s', (235, 75, 65)),
+    'pin_blue': ('mask', 'MapPinIconSmall1_00^s', (70, 145, 255)),
+    'pin_yellow': ('mask', 'MapPinIconSmall2_00^s', (250, 210, 60)),
+    'pin_green': ('mask', 'MapPinIconSmall3_00^s', (90, 215, 115)),
+    'pin_purple': ('mask', 'MapPinIconSmall4_00^s', (185, 110, 250)),
+    'pin_light_blue': ('mask', 'MapPinIconSmall5_00^s', (105, 230, 255)),
 }
 
 
@@ -99,6 +117,14 @@ def _tint(mask, colour):
     return out
 
 
+def _multiply(img, colour):
+    """Tint RGB channels while keeping dark inner outlines and the original alpha."""
+    tint = Image.new('RGBA', img.size, (*colour, 255))
+    out = ImageChops.multiply(img.convert('RGBA'), tint)
+    out.putalpha(img.getchannel('A'))
+    return out
+
+
 def _photo(img):
     side = min(img.size)
     left, top = (img.width - side) // 2, (img.height - side) // 2
@@ -130,6 +156,8 @@ def build(romfs, out=ASSETS / 'gameicons', log=print):
                 img = _image(ui, ui_index[src])
                 if kind == 'mask':
                     img = _tint(img, colour)
+                elif colour is not None:
+                    img = _multiply(img, colour)
                 img = _with_outline(_fit(img, SIZE - 12))
             elif kind == 'item':
                 data = rf.read(f'UI/Tex/Icon/{src}.bntx.zs')

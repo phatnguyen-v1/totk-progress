@@ -267,6 +267,77 @@ def read_guids(buf, offset):
 
 SAVE_POS_HASH = mmh3('PlayerStatus.SavePos')
 
+# Player-placed map stamps (up to 300 slots, parallel arrays) and beacons/pins (up to 6 slots).
+STAMP_POS_HASH = 0xF24FC2E7      # Vector2Array (x, z)
+STAMP_ICON_HASH = 0x14D7F4C4     # EnumArray: Invalid / Sword / Pot / Human / Rhombus / ...
+STAMP_LAYER_HASH = 0xD2025694    # EnumArray: Sky / Ground / Underground
+PIN_POS_HASH = 0x5F93E70F        # Vector3Array (x, y, z)
+PIN_COLOR_HASH = 0x1B62AA42      # EnumArray: Invalid / Red / Blue / Yellow / Green / Purple / LightBlue
+
+STAMP_ICONS = {
+    3003144307: 'sword',
+    2668462369: 'pot',
+    176638454:  'human',
+    1472007289: 'rhombus',
+    3333041785: 'heart',
+    1431376425: 'star',
+    183361113:  'treasure_box',
+    807932029:  'skull',
+    1370537680: 'leaf',
+    2157122062: 'ore',
+}
+STAMP_LAYERS = {
+    2970115128: 'sky',
+    613744949:  'surface',
+    4028849549: 'depths',
+}
+PIN_COLORS = {
+    1847234945: 'red',
+    3801160378: 'blue',
+    3225380472: 'yellow',
+    2090560987: 'green',
+    2131419734: 'purple',
+    23488817:   'light_blue',
+}
+
+
+def user_markers(buf, table):
+    """Player-placed map stamps and pins (beacons) from progress.sav."""
+    stamps = []
+    icons = _array(buf, table, STAMP_ICON_HASH, lambda b, o: struct.unpack_from('<I', b, o)[0], 4)
+    layers = _array(buf, table, STAMP_LAYER_HASH, lambda b, o: struct.unpack_from('<I', b, o)[0], 4)
+    positions = _array(buf, table, STAMP_POS_HASH, lambda b, o: struct.unpack_from('<2f', b, o), 8)
+    for icon_h, layer_h, (x, z) in zip(icons, layers, positions):
+        icon = STAMP_ICONS.get(icon_h)
+        if not icon:
+            continue
+        if not (abs(x) < 20000 and abs(z) < 20000):
+            continue
+        stamps.append({
+            'icon': icon,
+            'layer': STAMP_LAYERS.get(layer_h, 'surface'),
+            'x': round(x, 1),
+            'z': round(z, 1),
+        })
+
+    pins = []
+    colors = _array(buf, table, PIN_COLOR_HASH, lambda b, o: struct.unpack_from('<I', b, o)[0], 4)
+    pin_pos = _array(buf, table, PIN_POS_HASH, lambda b, o: struct.unpack_from('<3f', b, o), 12)
+    for color_h, (x, y, z) in zip(colors, pin_pos):
+        color = PIN_COLORS.get(color_h)
+        if not color:
+            continue
+        if not all(abs(v) < 20000 for v in (x, y, z)):
+            continue
+        pins.append({
+            'color': color,
+            'x': round(x, 1),
+            'y': round(y, 1),
+            'z': round(z, 1),
+        })
+
+    return {'stamps': stamps, 'pins': pins}
+
 
 def player_position(buf, table):
     """Where Link was when the game saved: Vector3 `PlayerStatus.SavePos` (the table value is the offset
@@ -329,6 +400,7 @@ def parse(path, map_data):
         'version_id': struct.unpack_from('<I', buf, 4)[0],
         'playtime': table.get(PLAYTIME_HASH, 0),
         'player': player_position(buf, table),
+        'user_markers': user_markers(buf, table),
         'done': done,
         'found': found,
     }

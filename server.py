@@ -796,7 +796,7 @@ class State:
             traceback.print_exc()
 
     UI_PREFS = {'off', 'known', 'mode', 'layer', 'tab', 'slot', 'qmode', 'qtargets', 'qstarts', 'qopen', 'omode', 'oopen',
-                'mystery', 'reveal', 'updateSkip', 'live', 'liveGuide'}
+                'mystery', 'reveal', 'userMarkers', 'updateSkip', 'live', 'liveGuide'}
 
     def set_prefs(self, values):
         """View settings of the page (legend, filters, layer, tab, ...), kept in config.json so they survive

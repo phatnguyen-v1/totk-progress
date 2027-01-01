@@ -79,6 +79,18 @@ select, input[type=search] {
 .view-opt input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .unk-ico { width: 22px; height: 22px; border-radius: 50%; background: #3a3f46; border: 1.5px solid #c9c2ae; color: #f1ead6;
   font-weight: 800; font-size: 13px; line-height: 19px; text-align: center; justify-self: center; }
+.umk-ico { width: 22px; height: 22px; display: grid; place-items: center; color: #ffdc50; font-size: 17px; line-height: 1; justify-self: center; }
+.umk { pointer-events: auto; }
+.umk img { width: 100%; height: 100%; display: block; transform: scale(var(--s));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .75)); transition: transform .1s; }
+.umk:hover img, .umk.stack-hl img { transform: scale(calc(var(--s) * 1.35)); }
+.umk.fb { display: grid; place-items: center; }
+.umk.fb span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #ffdc50;
+  background: rgba(24, 28, 32, .85); border: 1.5px solid #ffdc50; font-size: 12px; line-height: 1;
+  transform: scale(var(--s)); transition: transform .1s; }
+.umk.fb:hover span, .umk.fb.stack-hl span { transform: scale(calc(var(--s) * 1.35)); }
+.umk-pin.fb span { width: 14px; height: 14px; border: 2px solid #14100a; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); }
+.umk-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #fff; }
 .names-ico { width: 24px; height: 22px; display: grid; place-items: center; font: 700 13px/1 Georgia, serif; color: #f6efdc;
   text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .mystery-note { color: var(--muted); font-size: 11.5px; margin: 2px 8px 0; line-height: 1.4; overflow-wrap: anywhere; }
