@@ -815,11 +815,19 @@ const playerLayer = L.layerGroup().addTo(map);
 let playerMarker = null, playerMarkerKey = '';
 const SHRINE_CAT = CATS.find(c => c.key === 'shrine');
 const shrineOf = name => (state.data && state.data.shrines || []).find(o => o.internal_name === name) || null;
+function inShrineOriginBox(p) {
+  return Math.abs(p.x) < 180 && Math.abs(p.z) < 180 && p.y > -100 && p.y < 300;
+}
 function playerPos() {
   const live = state.live;
   if (live && live.shrine) {   // a shrine this map doesn't know: nowhere to show him
     const o = shrineOf(live.shrine);
     return o ? { ...o.position, shrine: o } : null;
+  }
+  const savedShrine = state.progress && state.progress.shrine;
+  if (savedShrine && (!live || inShrineOriginBox(live))) {
+    const o = shrineOf(savedShrine);
+    if (o) return { ...o.position, shrine: o };
   }
   return live || (state.progress && state.progress.player) || null;
 }
