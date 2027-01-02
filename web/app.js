@@ -165,6 +165,8 @@ const state = {
   mystery: store.get('mystery', false),
   // Regions without their Skyview Tower as the game's blueprint, see syncReveal()
   reveal: store.get('reveal', false),
+  // Player-placed map stamps and beacons/pins from progress.sav, see renderUserMarkers()
+  userMarkers: store.get('userMarkers', true),
   covered: {},       // map tile 'col-row' not uncovered whole: the bits of its towers that are on (/api/reveal)
   revealSet: '',     // the folder those tiles are in
   quests: null,      // definitions from /data/quests.json
@@ -664,7 +666,7 @@ function hintRows(o, found) {
 // kind?: what it is (Caves, Bubbul frogs), note?: what sets it apart from others of its kind (Royal Guard Boots, at 120 m) }.
 // A ? (spoiler-free) marker has neither: its row may only ever say "#1", "#2".
 // Only the current layer (sky / surface / depths) is ever drawn, so a stack never mixes layers.
-const stackLayers = () => [markerLayer, questLayer, outfitLayer, playerLayer];
+const stackLayers = () => [markerLayer, questLayer, outfitLayer, userMarkerLayer, playerLayer];
 function stackable(m, st) {
   m._st = st;
   return m.on('click', stackClick);
@@ -804,7 +806,64 @@ function render() {
   // drawn north to south, so a marker further down the map is on top, as HTML markers were
   ms.sort((a, b) => b.getLatLng().lat - a.getLatLng().lat).forEach(m => markerLayer.addLayer(m));
   renderLabels();
+  renderUserMarkers();
   renderPlayer();
+}
+
+// Player-placed map stamps and beacons/pins from progress.sav. Shown on the layer they belong to.
+const userMarkerLayer = L.layerGroup().addTo(map);
+const PIN_HEX = { red: '#eb4b41', blue: '#4691ff', yellow: '#fad23c', green: '#5ad773', purple: '#b96efa', light_blue: '#69e6ff' };
+const stampName = k => t('stamp.' + k);
+const pinName = k => t('pin.' + k);
+function userMarkerIcon(name, fallbackHtml, size, cls) {
+  const has = state.gameIcons && state.gameIcons.has(name);
+  const html = has ? `<img src="${iconSrc(name)}" alt="">` : fallbackHtml;
+  return L.divIcon({ className: cls + (has ? '' : ' fb'), html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+}
+function userMarkerRows(label, pos, layerKey) {
+  const layerLabel = t('layer.' + layerKey);
+  const coords = 'y' in pos ? `${pos.x}, ${pos.y}, ${pos.z}` : `${pos.x}, ${pos.z}`;
+  return `<tr><th>${esc(t('userMarkers.type'))}</th><td>${esc(label)}</td></tr>
+    <tr><th>${esc(t('userMarkers.layer'))}</th><td>${esc(layerLabel)}</td></tr>
+    <tr><th>${esc(t('userMarkers.coords'))}</th><td>${esc(coords)}</td></tr>`;
+}
+function renderUserMarkers() {
+  userMarkerLayer.clearLayers();
+  if (!state.userMarkers || !state.progress || !state.progress.user_markers) return;
+  const { stamps = [], pins = [] } = state.progress.user_markers;
+  for (const s of stamps) {
+    if (s.layer !== state.layer) continue;
+    const iconName = 'stamp_' + s.icon;
+    const title = t('userMarkers.stampTitle', { name: stampName(s.icon) });
+    const m = L.marker(toLatLng(s), {
+      icon: userMarkerIcon(iconName, '<span>◈</span>', 22, 'umk umk-stamp'),
+      zIndexOffset: 800,
+    });
+    const imgHtml = state.gameIcons && state.gameIcons.has(iconName) ? `<img src="${iconSrc(iconName)}" alt="">` : '<span>◈</span>';
+    stackable(m, {
+      icon: imgHtml, name: title, st: '', kind: t('userMarkers.stamp'),
+      body: () => userMarkerRows(stampName(s.icon), s, s.layer),
+    });
+    userMarkerLayer.addLayer(m);
+  }
+  for (const p of pins) {
+    const pLayer = layerOf(p.y);
+    const other = pLayer !== state.layer;
+    const iconName = 'pin_' + p.color;
+    const title = t('userMarkers.pinTitle', { name: pinName(p.color) });
+    const col = PIN_HEX[p.color] || '#e8e2d0';
+    const fb = `<span style="background:${col}"></span>`;
+    const m = L.marker(toLatLng(p), {
+      icon: userMarkerIcon(iconName, fb, 24, 'umk umk-pin' + (other ? ' other-layer' : '')),
+      zIndexOffset: other ? 790 : 850,
+    });
+    const imgHtml = state.gameIcons && state.gameIcons.has(iconName) ? `<img src="${iconSrc(iconName)}" alt="">` : `<span class="umk-dot" style="background:${col}"></span>`;
+    stackable(m, {
+      icon: imgHtml, name: title, st: '', kind: t('userMarkers.pin'),
+      body: () => userMarkerRows(pinName(p.color), p, pLayer),
+    });
+    userMarkerLayer.addLayer(m);
+  }
 }
 
 // Link's position: live from the running game when TotK Recomp's control port answers
@@ -960,7 +1019,9 @@ function renderLegend() {
   const done = state.progress ? state.progress.done : {};
   const el = $('#legend');
   el.innerHTML = `<h2>${esc(t('view.title'))}</h2><div class="view-opts">${viewSwitch('reveal', REVEAL_ICON, revealText())}
-    ${viewSwitch('mystery', '<span class="unk-ico">?</span>', t('mystery.what'))}</div>`;
+    ${viewSwitch('mystery', '<span class="unk-ico">?</span>', t('mystery.what'))}
+    ${viewSwitch('userMarkers', '<span class="umk-ico">◈</span>', t('userMarkers.what'))}</div>`;
+  el.querySelector('#userMarkers').onchange = e => { state.userMarkers = e.target.checked; store.set('userMarkers', state.userMarkers); renderUserMarkers(); };
   el.querySelector('#mystery').onchange = e => { state.mystery = e.target.checked; store.set('mystery', state.mystery); renderLegend(); render(); };
   if (state.mystery) {
     const found = (state.progress && state.progress.found) || {};
