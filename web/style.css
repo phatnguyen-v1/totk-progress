@@ -90,6 +90,8 @@ select, input[type=search] {
   transform: scale(var(--s)); transition: transform .1s; }
 .umk.fb:hover span, .umk.fb.stack-hl span { transform: scale(calc(var(--s) * 1.35)); }
 .umk-pin.fb span { width: 14px; height: 14px; border: 2px solid #14100a; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); }
+.umk-pin.other-layer { opacity: .5; }
+.umk-pin.other-layer:hover, .umk-pin.other-layer.stack-hl { opacity: 1; }
 .umk-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #fff; }
 .names-ico { width: 24px; height: 22px; display: grid; place-items: center; font: 700 13px/1 Georgia, serif; color: #f6efdc;
   text-shadow: 0 0 2px #000, 0 0 3px #000; }

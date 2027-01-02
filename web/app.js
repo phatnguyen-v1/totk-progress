@@ -848,14 +848,14 @@ function renderUserMarkers() {
   }
   for (const p of pins) {
     const pLayer = layerOf(p.y);
-    if (pLayer !== state.layer) continue;
+    const other = pLayer !== state.layer;
     const iconName = 'pin_' + p.color;
     const title = t('userMarkers.pinTitle', { name: pinName(p.color) });
     const col = PIN_HEX[p.color] || '#e8e2d0';
     const fb = `<span style="background:${col}"></span>`;
     const m = L.marker(toLatLng(p), {
-      icon: userMarkerIcon(iconName, fb, 24, 'umk umk-pin'),
-      zIndexOffset: 850,
+      icon: userMarkerIcon(iconName, fb, 24, 'umk umk-pin' + (other ? ' other-layer' : '')),
+      zIndexOffset: other ? 790 : 850,
     });
     const imgHtml = state.gameIcons && state.gameIcons.has(iconName) ? `<img src="${iconSrc(iconName)}" alt="">` : `<span class="umk-dot" style="background:${col}"></span>`;
     stackable(m, {
