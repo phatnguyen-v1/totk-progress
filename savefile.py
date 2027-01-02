@@ -266,6 +266,16 @@ def read_guids(buf, offset):
 
 
 SAVE_POS_HASH = mmh3('PlayerStatus.SavePos')
+SAVE_MAP_HASH = 0x1D6189DA   # String64: 'MainField' in the overworld, 'DungeonNNN' inside a shrine
+
+
+def save_shrine(buf, table):
+    """Shrine internal name ('DungeonNNN') when progress.sav was saved inside a shrine, else None."""
+    off = table.get(SAVE_MAP_HASH)
+    if off is None or not 0 < off <= len(buf) - 64:
+        return None
+    name = _string64(buf, off)
+    return name if len(name) == 10 and name.startswith('Dungeon') and name[7:].isdigit() else None
 
 
 def player_position(buf, table):
@@ -329,6 +339,7 @@ def parse(path, map_data):
         'version_id': struct.unpack_from('<I', buf, 4)[0],
         'playtime': table.get(PLAYTIME_HASH, 0),
         'player': player_position(buf, table),
+        'shrine': save_shrine(buf, table),
         'done': done,
         'found': found,
     }
